@@ -1,0 +1,547 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#1b2a4a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Ma'mulat Tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --navy: #1b2a4a; --navy-2: #2c4170; --gold: #c9a54c; --ink: #1d2433; --muted: #6a7385;
+    --line: #e4e7ee; --bg: #ffffff; --soft: #f6f7fa; --off: #c3c8d2;
+    --arabic: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", "Scheherazade New", serif;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink);
+    font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; background: var(--navy); color: #fff;
+    padding: calc(12px + env(safe-area-inset-top)) 16px 0; }
+  .title { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .title h1 { font-size: 19px; margin: 0; font-weight: 600; letter-spacing: .2px; }
+  .title .who { font-size: 13px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  nav { display: flex; margin-top: 8px; }
+  nav button { flex: 1; background: none; border: 0; color: #fff; opacity: .6; font: inherit;
+    font-size: 15px; padding: 10px 0 12px; border-bottom: 3px solid transparent; }
+  nav button.on { opacity: 1; border-bottom-color: var(--gold); font-weight: 600; }
+  main { padding: 12px 12px 90px; max-width: 560px; margin: 0 auto; }
+  .datebar { display: flex; align-items: center; justify-content: space-between;
+    background: var(--soft); border-radius: 12px; padding: 6px; margin-bottom: 12px; }
+  .datebar button { width: 44px; height: 40px; border: 0; background: none; font-size: 24px;
+    color: var(--navy); border-radius: 8px; }
+  .datebar button:disabled { color: var(--off); }
+  .datebar .d { font-weight: 600; text-align: center; color: var(--navy); }
+  .datebar .d small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px;
+    margin-bottom: 10px; overflow: hidden; }
+  .card h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .7px; color: var(--navy-2);
+    margin: 0; padding: 12px 14px 4px; font-weight: 700; }
+  .grid { width: 100%; border-collapse: collapse; }
+  .grid th { font-size: 12px; color: var(--muted); font-weight: 500; padding: 4px 0 6px; }
+  .grid td { text-align: center; padding: 3px 0; border-top: 1px solid var(--line); }
+  .grid td:first-child { text-align: left; padding-left: 14px; font-weight: 500; }
+  .box { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--off);
+    background: #fff; display: inline-flex; align-items: center; justify-content: center;
+    font-size: 22px; color: #fff; flex: none; }
+  .box.on { background: var(--navy); border-color: var(--navy); }
+  .box.on::after { content: "✓"; }
+  .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; width: 100%;
+    background: none; border: 0; border-top: 1px solid var(--line); text-align: left; font: inherit;
+    color: inherit; }
+  .card h2 + .row { border-top: 0; }
+  .row .lbl { flex: 1; }
+  .row .lbl small { display: block; color: var(--muted); font-size: 13px; }
+  .reminder { padding: 2px 14px 14px; }
+  .ar { font-family: var(--arabic); direction: rtl; text-align: right; }
+  .adhkar { list-style: none; margin: 6px 0 0; padding: 0; font-family: var(--arabic);
+    direction: rtl; font-size: 21px; line-height: 1.75; color: var(--ink); }
+  .adhkar li { display: block; }
+  /* qaḍāʾ */
+  .qhead { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px;
+    background: none; border: 0; font: inherit; color: inherit; text-align: left; }
+  .qhead .t { flex: 1; font-size: 12.5px; text-transform: uppercase; letter-spacing: .7px;
+    color: var(--navy-2); font-weight: 700; }
+  .qhead .left { font-weight: 600; color: var(--navy); }
+  .qhead .left small { font-weight: 400; color: var(--muted); }
+  .qhead .chev { color: var(--muted); transition: transform .2s; font-size: 14px; }
+  .qopen .qhead .chev { transform: rotate(180deg); }
+  .qbody { border-top: 1px solid var(--line); }
+  .qrow { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); }
+  .qrow:first-child { border-top: 0; }
+  .qrow .p { flex: 1; font-weight: 500; }
+  .qrow .p small { display: block; color: var(--muted); font-weight: 400; font-size: 13px; }
+  .stepper { display: flex; align-items: center; gap: 4px; }
+  .stepper button { width: 40px; height: 40px; border-radius: 10px; border: 1px solid var(--line);
+    background: var(--soft); font-size: 22px; color: var(--navy); }
+  .stepper output { min-width: 34px; text-align: center; font-size: 18px; font-weight: 600; }
+  .qsetup { padding: 12px 14px 14px; }
+  .qsetup p { margin: 0 0 10px; color: var(--muted); font-size: 14px; }
+  .qsetup label { display: flex; align-items: center; justify-content: space-between;
+    padding: 6px 0; font-weight: 500; }
+  .qsetup input { width: 110px; text-align: right; }
+  .btns { display: flex; gap: 8px; margin-top: 10px; }
+  .btn { flex: 1; padding: 11px; border-radius: 10px; border: 0; background: var(--navy); color: #fff;
+    font: inherit; font-weight: 600; }
+  .btn.ghost { background: var(--soft); color: var(--navy); }
+  .link { background: none; border: 0; color: var(--navy-2); font: inherit; font-size: 14px;
+    text-decoration: underline; padding: 10px 14px 12px; }
+  input[type=number], textarea { font: inherit; border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px; background: #fff; color: inherit; }
+  textarea { width: 100%; min-height: 84px; resize: vertical; }
+  .pad { padding: 4px 14px 14px; }
+  .status { position: fixed; left: 0; right: 0; bottom: 0; text-align: center; font-size: 13px;
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96);
+    border-top: 1px solid var(--line); color: var(--muted); }
+  .status.err { color: #a2382b; }
+  .hist a { display: block; padding: 11px 14px; border-top: 1px solid var(--line); color: inherit;
+    text-decoration: none; }
+  .hist a:first-of-type { border-top: 0; }
+  .hist .hd { font-weight: 600; color: var(--navy); }
+  .hist .hs { color: var(--muted); font-size: 13px; }
+  .empty { color: var(--muted); padding: 14px; }
+  .fatal { padding: 40px 20px; text-align: center; color: var(--muted); }
+  .demo { background: var(--gold); color: #2a210a; font-size: 12px; text-align: center; padding: 4px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<div id="demo" class="demo" hidden>Preview mode: entries are saved on this device only</div>
+<header>
+  <div class="title"><h1>Maʿmūlāt Tracker</h1><span class="who" id="who"></span></div>
+  <nav>
+    <button data-tab="day" class="on">Today</button>
+    <button data-tab="month">Month</button>
+    <button data-tab="hist">History</button>
+  </nav>
+</header>
+
+<main>
+  <!-- ===== DAILY ===== -->
+  <section id="tab-day">
+    <div class="datebar">
+      <button id="dPrev" aria-label="Previous day">‹</button>
+      <div class="d" id="dLabel"></div>
+      <button id="dNext" aria-label="Next day">›</button>
+    </div>
+
+    <div class="card">
+      <h2>Ṣalāh</h2>
+      <table class="grid" id="salah">
+        <thead><tr><th></th><th>On time</th><th>Jamāʿa</th><th>Sunan</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </div>
+
+    <div class="card" id="qadaCard">
+      <button class="qhead" id="qToggle" aria-expanded="false">
+        <span class="t">Qaḍāʾ</span>
+        <span class="left" id="qSummary"></span>
+        <span class="chev">▼</span>
+      </button>
+      <div class="qbody" id="qBody" hidden>
+        <div id="qRows"></div>
+        <p class="qsetup" id="qBefore" hidden></p>
+        <button class="link" id="qEdit">Change the numbers left</button>
+        <div class="qsetup" id="qSetup" hidden>
+          <p id="qSetupMsg">How many of each prayer (and witr) do you have left to make up? Count the qaḍāʾ you've already prayed today as done.</p>
+          <div id="qInputs"></div>
+          <div class="btns">
+            <button class="btn ghost" id="qCancel">Cancel</button>
+            <button class="btn" id="qSave">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>Sunnah</h2>
+      <div class="reminder">Give great importance to following the Sunnah in daily life, and learn the duʿāʾ for each occasion.</div>
+    </div>
+
+    <div class="card">
+      <h2>Dhikr</h2>
+      <button class="row" data-key="Tasbihat"><span class="lbl">Seven tasbīḥāt, 100 each
+        <ul class="adhkar">
+          <li>سُبْحَانَ اللهِ</li>
+          <li>اَلْحَمْدُ لِلّٰهِ</li>
+          <li>لَا إِلٰهَ إِلَّا اللهُ</li>
+          <li>اَللهُ أَكْبَرُ</li>
+          <li>لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ</li>
+          <li>أَسْتَغْفِرُ اللهَ</li>
+          <li>اَللّٰهُمَّ صَلِّ عَلٰى مُحَمَّدٍ</li>
+        </ul></span><span class="box"></span></button>
+      <button class="row" data-key="Zikr" id="zikrRow"><span class="lbl">Assigned zikr
+        <small id="zikrText"></small></span><span class="box"></span></button>
+    </div>
+
+    <div class="card">
+      <h2>Tilāwa</h2>
+      <button class="row" data-key="Tilawa"><span class="lbl">Completed today's recitation</span><span class="box"></span></button>
+    </div>
+
+    <div class="card">
+      <h2>Night</h2>
+      <button class="row" data-key="Tawba-Shukr"><span class="lbl">Ṣalāt al-tawba &amp; shukr
+        <small>2–4 rakʿāt before sleeping</small></span><span class="box"></span></button>
+      <button class="row" data-key="Munajat"><span class="lbl">Munājāt in bed
+        <small>Speaking to Allah in the heart</small></span><span class="box"></span></button>
+    </div>
+
+    <div class="card">
+      <h2>Notes</h2>
+      <div class="pad"><textarea id="notes" placeholder="Anything about today (optional)"></textarea></div>
+    </div>
+  </section>
+
+  <!-- ===== MONTHLY ===== -->
+  <section id="tab-month" hidden>
+    <div class="datebar">
+      <button id="mPrev" aria-label="Previous month">‹</button>
+      <div class="d" id="mLabel"></div>
+      <button id="mNext" aria-label="Next month">›</button>
+    </div>
+    <div class="card"><h2>Consistency this month</h2><div class="pad">
+      <textarea data-mkey="Consistency" placeholder="How regular were you with your maʿmūlāt? What slipped, and why?"></textarea></div></div>
+    <div class="card"><h2>Significant states &amp; situations</h2><div class="pad">
+      <textarea data-mkey="States" placeholder="Inner states (aḥwāl), experiences, difficulties"></textarea></div></div>
+    <div class="card"><h2>Study</h2><div class="pad">
+      <textarea data-mkey="Study" placeholder="What you read or studied"></textarea></div></div>
+    <div class="card"><h2>Majālis &amp; ṣuḥbat</h2><div class="pad">
+      <textarea data-mkey="Majalis" placeholder="Gatherings attended, time in the shaykh's company"></textarea></div></div>
+    <div class="card"><h2>Questions for the shaykh</h2><div class="pad">
+      <textarea data-mkey="Questions" placeholder="Optional"></textarea></div></div>
+  </section>
+
+  <!-- ===== HISTORY ===== -->
+  <section id="tab-hist" hidden>
+    <div class="card hist" id="hist"><div class="empty">Loading…</div></div>
+  </section>
+</main>
+
+<div class="status" id="status">Loading…</div>
+
+<script>
+// The Google script that stores everything in the master Sheet. Called without sign-in
+// cookies, so a browser signed in to several Google accounts can't break it.
+const API_URL = 'https://script.google.com/macros/s/AKfycby7nIAJKF5Wm5S8vRwbSfyRjE3N50cgDLAKWdzLYIMWmI7RuxAzO4Rp5LDjlssnnKQWnQ/exec';
+const TOKEN = (new URLSearchParams(location.search).get('t') || '').replace(/[^0-9a-f]/g, '');
+const PRAYERS = ['Fajr', 'Zuhr', 'Asr', 'Maghrib', 'Isha'];
+const QADA = PRAYERS.concat(['Witr']);
+const PRAYER_LABEL = { Fajr: 'Fajr', Zuhr: 'Ẓuhr', Asr: 'ʿAṣr', Maghrib: 'Maghrib', Isha: 'ʿIshāʾ', Witr: 'Witr' };
+const PARTS = ['On time', 'Jamaa', 'Sunan'];
+
+/* ---------- backend: the Google script, or a local demo when the link has no code ---------- */
+const DEMO = !TOKEN || new URLSearchParams(location.search).has('demo');
+function call(fn, ...args) {
+  if (DEMO) {
+    return new Promise((res, rej) => {
+      try { res(JSON.parse(JSON.stringify(demoApi[fn](...args) ?? null))); } catch (e) { rej(e); }
+    });
+  }
+  return fetch(API_URL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // no CORS preflight
+    body: JSON.stringify({ fn, token: TOKEN, args }),
+    credentials: 'omit',
+    keepalive: fn.startsWith('save')
+  }).then(r => {
+    if (!r.ok) throw new Error('No connection (' + r.status + ')');
+    return r.json();
+  }).then(j => {
+    if (!j.ok) throw new Error(j.error);
+    return j.result;
+  }, e => { throw new Error(e && e.message && e.message !== 'Failed to fetch' ? e.message : 'No connection. Check your internet.'); });
+}
+const demoMem = {};
+const demoStore = {
+  get(k) { try { return JSON.parse(localStorage.getItem('mm:' + k)); } catch (e) { return demoMem[k] || null; } },
+  set(k, v) { try { localStorage.setItem('mm:' + k, JSON.stringify(v)); } catch (e) { demoMem[k] = JSON.parse(JSON.stringify(v)); } }
+};
+const demoApi = {
+  getInit: () => {
+    const q = demoStore.get('qada') || {};
+    return { murid: { name: 'Demo Murid', qada: true, zikr: '200 + 200',
+      qadaStartDate: q.date || '', qadaStart: q.counts || null } };
+  },
+  getDay: d => {
+    const q = demoStore.get('qada') || {}, other = {};
+    QADA.forEach(p => other[p] = 0);
+    (demoStore.get('idx') || []).forEach(x => {
+      if (x === d || !q.date || x < q.date) return;
+      const r = demoStore.get('d:' + x) || {};
+      QADA.forEach(p => other[p] +=Number(r['Qada ' + p]) || 0);
+    });
+    return { day: demoStore.get('d:' + d), qadaOther: other };
+  },
+  saveDay: (d, data) => { demoStore.set('d:' + d, Object.assign({}, data, { Date: d }));
+    const idx = demoStore.get('idx') || []; if (!idx.includes(d)) idx.push(d); demoStore.set('idx', idx);
+    return { ok: true }; },
+  saveQadaStart: (d, counts) => { demoStore.set('qada', { date: d, counts }); return { ok: true }; },
+  getMonth: m => demoStore.get('m:' + m),
+  saveMonth: (m, data) => { demoStore.set('m:' + m, data); return { ok: true }; },
+  getHistory: () => (demoStore.get('idx') || []).sort().reverse().map(d => demoStore.get('d:' + d))
+};
+
+/* ---------- state ---------- */
+const $ = s => document.querySelector(s);
+const pad = n => String(n).padStart(2, '0');
+const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+const today = () => iso(new Date());
+const num = v => Number(v) || 0;
+let murid = null, curDate = today(), curMonth = today().slice(0, 7), day = {}, month = {};
+let qadaOther = {}, loading = false;
+
+function blankDay() {
+  const o = {};
+  PRAYERS.forEach(p => PARTS.forEach(x => o[p + ' ' + x] = false));
+  QADA.forEach(p => o['Qada ' + p] = 0);
+  Object.assign(o, { Tasbihat: false, Zikr: false, Tilawa: false, 'Tawba-Shukr': false,
+    Munajat: false, Notes: '' });
+  return o;
+}
+
+/* ---------- status + autosave ---------- */
+function status(msg, err) { const s = $('#status'); s.textContent = msg; s.classList.toggle('err', !!err); }
+function errMsg(e) { return (e && e.message) || String(e); }
+let saveTimer = null, pending = null;
+function schedule(kind) {
+  if (loading) return;
+  status('Saving…');
+  clearTimeout(saveTimer);
+  pending = kind;
+  saveTimer = setTimeout(flush, 700);
+}
+function flush() {
+  clearTimeout(saveTimer);
+  if (!pending) return Promise.resolve();
+  const kind = pending; pending = null;
+  const p = kind === 'day' ? call('saveDay', curDate, day) : call('saveMonth', curMonth, month);
+  return p.then(() => status('Saved ✓'))
+          .catch(e => { status('Not saved: ' + errMsg(e) + '. Tap to retry.', true); pending = kind; });
+}
+$('#status').addEventListener('click', () => { if (pending) flush(); });
+window.addEventListener('pagehide', () => { if (pending) flush(); });
+
+/* ---------- daily ---------- */
+function buildSalah() {
+  const tb = $('#salah tbody');
+  PRAYERS.forEach(p => {
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td>' + PRAYER_LABEL[p] + '</td>' +
+      PARTS.map(x => '<td><button class="box" data-key="' + p + ' ' + x + '" aria-label="' +
+        PRAYER_LABEL[p] + ' ' + x + '"></button></td>').join('');
+    tb.appendChild(tr);
+  });
+  $('#qRows').innerHTML = QADA.map(p =>
+    '<div class="qrow"><span class="p">' + PRAYER_LABEL[p] + '<small data-left="' + p + '"></small></span>' +
+    '<span class="stepper"><button type="button" data-q="' + p + '" data-d="-1" aria-label="Less">−</button>' +
+    '<output data-qv="' + p + '">0</output>' +
+    '<button type="button" data-q="' + p + '" data-d="1" aria-label="More">+</button></span></div>').join('');
+  $('#qInputs').innerHTML = QADA.map(p =>
+    '<label>' + PRAYER_LABEL[p] + '<input type="number" min="0" step="1" inputmode="numeric" data-qi="' + p + '" placeholder="0"></label>').join('');
+}
+
+function qLeft(p) {
+  return Math.max(0, num(murid.qadaStart[p]) - num(qadaOther[p]) - num(day['Qada ' + p]));
+}
+function renderQada() {
+  if (!murid.qada) return;
+  const started = !!murid.qadaStart;
+  const setupOpen = !$('#qSetup').hidden;
+  const beforeStart = started && curDate < murid.qadaStartDate;
+  $('#qBefore').hidden = !beforeStart || setupOpen;
+  if (beforeStart) $('#qBefore').textContent = 'Your count started on ' +
+    new Date(murid.qadaStartDate + 'T12:00:00').toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) +
+    '. Earlier days are already included in it.';
+  $('#qRows').hidden = !started || setupOpen || beforeStart;
+  $('#qEdit').hidden = !started || setupOpen || beforeStart;
+  if (!started) {
+    $('#qSummary').innerHTML = '<small>Set up</small>';
+    return;
+  }
+  let total = 0, todayN = 0;
+  QADA.forEach(p => {
+    const left = qLeft(p); total += left; todayN += num(day['Qada ' + p]);
+    $('[data-left="' + p + '"]').textContent = left.toLocaleString() + ' left';
+    $('[data-qv="' + p + '"]').textContent = num(day['Qada ' + p]);
+  });
+  $('#qSummary').innerHTML = total.toLocaleString() + ' <small>left' +
+    (todayN ? ' · ' + todayN + ' made up' : '') + '</small>';
+}
+function openSetup() {
+  $('#qSetup').hidden = false;
+  QADA.forEach(p => { $('[data-qi="' + p + '"]').value = murid.qadaStart ? qLeft(p) : ''; });
+  $('#qSetupMsg').textContent = murid.qadaStart
+    ? 'Correct the number left for each prayer, as of now.'
+    : "How many of each prayer (and witr) do you have left to make up? Count any qaḍāʾ you've already prayed today as done.";
+  $('#qCancel').hidden = !murid.qadaStart;
+  renderQada();
+}
+function setQOpen(open) {
+  $('#qBody').hidden = !open;
+  $('#qadaCard').classList.toggle('qopen', open);
+  $('#qToggle').setAttribute('aria-expanded', open);
+  if (open && !murid.qadaStart) openSetup();
+}
+$('#qToggle').onclick = () => setQOpen($('#qBody').hidden);
+$('#qEdit').onclick = openSetup;
+$('#qCancel').onclick = () => { $('#qSetup').hidden = true; renderQada(); };
+$('#qSave').onclick = () => {
+  // What he types is "left right now"; the starting count adds back what's logged
+  // since then, so those entries are not subtracted twice.
+  const d = today(), sameDay = curDate === d;
+  const counts = {};
+  QADA.forEach(p => counts[p] = Math.max(0, Math.floor(num($('[data-qi="' + p + '"]').value))));
+  status('Saving…');
+  flush().then(() => call('getDay', d)).then(r => {
+    const t = (r && r.day) || {};
+    QADA.forEach(p => counts[p] +=num(t['Qada ' + p]));
+    return call('saveQadaStart', d, counts);
+  }).then(() => {
+    murid.qadaStart = counts; murid.qadaStartDate = d;
+    $('#qSetup').hidden = true;
+    return sameDay ? loadDay() : (curDate = d, loadDay());
+  }).catch(e => status('Not saved: ' + errMsg(e), true));
+};
+$('#qRows').addEventListener('click', e => {
+  const b = e.target.closest('[data-q]'); if (!b) return;
+  const k = 'Qada ' + b.dataset.q;
+  const next = num(day[k]) + Number(b.dataset.d);
+  if (next < 0) return;
+  if (Number(b.dataset.d) > 0 && qLeft(b.dataset.q) <= 0) return;
+  day[k] = next; renderQada(); schedule('day');
+});
+
+function renderDay() {
+  const d = new Date(curDate + 'T12:00:00');
+  $('#dLabel').innerHTML = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }) +
+    '<small>' + (curDate === today() ? 'Today' : d.getFullYear()) + '</small>';
+  $('#dNext').disabled = curDate >= today();
+  document.querySelectorAll('#tab-day [data-key]').forEach(el => {
+    const on = day[el.dataset.key] === true;
+    const box = el.classList.contains('box') ? el : el.querySelector('.box');
+    box.classList.toggle('on', on);
+    el.setAttribute('aria-pressed', on);
+  });
+  $('#notes').value = day.Notes || '';
+  renderQada();
+}
+
+function loadDay() {
+  loading = true; status('Loading…');
+  return call('getDay', curDate).then(r => {
+    day = Object.assign(blankDay(), (r && r.day) || {});
+    qadaOther = (r && r.qadaOther) || {};
+    renderDay(); loading = false; status(r && r.day ? 'Saved ✓' : 'Nothing entered yet for this day');
+  }).catch(e => { loading = false; status(errMsg(e), true); });
+}
+
+function shiftDay(n) {
+  flush().then(() => {
+    const d = new Date(curDate + 'T12:00:00'); d.setDate(d.getDate() + n);
+    if (iso(d) > today()) return;
+    curDate = iso(d); loadDay();
+  });
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('#tab-day [data-key]');
+  if (!el) return;
+  day[el.dataset.key] = day[el.dataset.key] !== true;
+  renderDay(); schedule('day');
+});
+$('#notes').oninput = e => { day.Notes = e.target.value; schedule('day'); };
+$('#dPrev').onclick = () => shiftDay(-1);
+$('#dNext').onclick = () => shiftDay(1);
+
+/* ---------- monthly ---------- */
+function renderMonth() {
+  const d = new Date(curMonth + '-15T12:00:00');
+  $('#mLabel').innerHTML = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) +
+    '<small>Monthly report</small>';
+  $('#mNext').disabled = curMonth >= today().slice(0, 7);
+  document.querySelectorAll('[data-mkey]').forEach(t => t.value = month[t.dataset.mkey] || '');
+}
+function loadMonth() {
+  loading = true; status('Loading…');
+  return call('getMonth', curMonth).then(r => {
+    month = r || {}; renderMonth(); loading = false; status(r ? 'Saved ✓' : 'Nothing entered yet for this month');
+  }).catch(e => { loading = false; status(errMsg(e), true); });
+}
+function shiftMonth(n) {
+  flush().then(() => {
+    const d = new Date(curMonth + '-15T12:00:00'); d.setMonth(d.getMonth() + n);
+    const m = iso(d).slice(0, 7); if (m > today().slice(0, 7)) return;
+    curMonth = m; loadMonth();
+  });
+}
+document.querySelectorAll('[data-mkey]').forEach(t =>
+  t.oninput = () => { month[t.dataset.mkey] = t.value; schedule('month'); });
+$('#mPrev').onclick = () => shiftMonth(-1);
+$('#mNext').onclick = () => shiftMonth(1);
+
+/* ---------- history ---------- */
+function summary(r) {
+  const s = PRAYERS.reduce((n, p) => n + PARTS.filter(x => r[p + ' ' + x] === true).length, 0);
+  const bits = ['Ṣalāh ' + s + '/15'];
+  const q = QADA.reduce((n, p) => n + num(r['Qada ' + p]), 0);
+  if (murid.qada && q > 0) bits.push('Qaḍāʾ ' + q);
+  if (r.Tasbihat === true) bits.push('Tasbīḥāt ✓');
+  if (murid.zikr && r.Zikr === true) bits.push('Zikr ✓');
+  if (r.Tilawa === true) bits.push('Tilāwa ✓');
+  if (r['Tawba-Shukr'] === true) bits.push('Tawba ✓');
+  if (r.Munajat === true) bits.push('Munājāt ✓');
+  return bits.join(' · ');
+}
+function loadHist() {
+  status('Loading…');
+  call('getHistory').then(rows => {
+    const h = $('#hist');
+    if (!rows || !rows.length) { h.innerHTML = '<div class="empty">No entries yet.</div>'; status(''); return; }
+    h.innerHTML = rows.map(r => {
+      const d = new Date(r.Date + 'T12:00:00');
+      return '<a href="#" data-date="' + r.Date + '"><div class="hd">' +
+        d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) +
+        '</div><div class="hs">' + summary(r) + '</div></a>';
+    }).join('');
+    status('');
+  }).catch(e => status(errMsg(e), true));
+}
+$('#hist').addEventListener('click', e => {
+  const a = e.target.closest('a[data-date]'); if (!a) return;
+  e.preventDefault(); curDate = a.dataset.date; showTab('day'); loadDay();
+});
+
+/* ---------- tabs ---------- */
+function showTab(t) {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  ['day', 'month', 'hist'].forEach(x => $('#tab-' + x).hidden = x !== t);
+  window.scrollTo(0, 0);
+}
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
+  flush().then(() => {
+    showTab(b.dataset.tab);
+    if (b.dataset.tab === 'month') loadMonth();
+    if (b.dataset.tab === 'hist') loadHist();
+    if (b.dataset.tab === 'day') loadDay();
+  });
+});
+
+/* ---------- start ---------- */
+$('#demo').hidden = !DEMO;
+buildSalah();
+call('getInit').then(r => {
+  murid = r.murid;
+  $('#who').textContent = murid.name;
+  $('#qadaCard').hidden = !murid.qada;
+  if (murid.zikr) $('#zikrText').textContent = murid.zikr; else $('#zikrRow').hidden = true;
+  return loadDay();
+}).catch(e => {
+  document.querySelector('main').innerHTML = '<div class="fatal">' + errMsg(e) + '</div>';
+  status('');
+});
+</script>
+</body>
+</html>
