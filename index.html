@@ -188,9 +188,13 @@
     </div>
 
     <div class="card">
-      <h2>Night</h2>
-      <button class="row" data-key="Tawba-Shukr"><span class="lbl">Ṣalāt al-tawba &amp; shukr
+      <h2>Nawāfil</h2>
+      <button class="row" data-key="Nawafil"><span class="lbl" id="nafLbl">Ṣalāt al-tawba &amp; shukr
         <small>2–4 rakʿāt before sleeping</small></span><span class="box"></span></button>
+    </div>
+
+    <div class="card">
+      <h2>Night</h2>
       <button class="row" data-key="Munajat"><span class="lbl">Munājāt in bed
         <small>Speaking to Allah in the heart</small></span><span class="box"></span></button>
     </div>
@@ -270,6 +274,7 @@ const demoApi = {
     const q = demoStore.get('qada') || {};
     return { murid: { name: 'Demo Murid', qada: true, zikr: '200 + 200',
       salahFold: new URLSearchParams(location.search).has('fold'),
+      nawafil: new URLSearchParams(location.search).get('nafl') || '',
       qadaStartDate: q.date || '', qadaStart: q.counts || null } };
   },
   getDay: d => {
@@ -304,7 +309,7 @@ function blankDay() {
   const o = {};
   PRAYERS.forEach(p => PARTS.forEach(x => o[p + ' ' + x] = false));
   QADA.forEach(p => o['Qada ' + p] = 0);
-  Object.assign(o, { Tasbihat: false, Zikr: false, Tilawa: false, 'Tawba-Shukr': false,
+  Object.assign(o, { Tasbihat: false, Zikr: false, Tilawa: false, Nawafil: false,
     Munajat: false, Notes: '' });
   return o;
 }
@@ -513,7 +518,7 @@ function summary(r) {
   if (r.Tasbihat === true) bits.push('Tasbīḥāt ✓');
   if (murid.zikr && r.Zikr === true) bits.push('Zikr ✓');
   if (r.Tilawa === true) bits.push('Tilāwa ✓');
-  if (r['Tawba-Shukr'] === true) bits.push('Tawba ✓');
+  if (r.Nawafil === true) bits.push('Nawāfil ✓');
   if (r.Munajat === true) bits.push('Munājāt ✓');
   return bits.join(' · ');
 }
@@ -558,6 +563,7 @@ call('getInit').then(r => {
   murid = r.murid;
   $('#who').textContent = murid.name;
   $('#qadaCard').hidden = !murid.qada;
+  if (murid.nawafil) $('#nafLbl').textContent = murid.nawafil;
   if (murid.salahFold) {
     $('#salahCard').classList.add('fold');
     $('#sTitle').hidden = true; $('#sToggle').hidden = false; setSOpen(false);
