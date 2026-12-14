@@ -563,7 +563,8 @@ call('getInit').then(r => {
   murid = r.murid;
   $('#who').textContent = murid.name;
   $('#qadaCard').hidden = !murid.qada;
-  if (murid.nawafil) $('#nafLbl').textContent = murid.nawafil;
+  // Tawba & shukr is everyone's; the Sheet's text adds a murid's extras (e.g. "Tahajjud").
+  if (murid.nawafil) $('#nafLbl').firstChild.textContent = 'Ṣalāt al-tawba & shukr + ' + murid.nawafil + ' ';
   if (murid.salahFold) {
     $('#salahCard').classList.add('fold');
     $('#sTitle').hidden = true; $('#sToggle').hidden = false; setSOpen(false);
