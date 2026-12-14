@@ -68,6 +68,7 @@
   .qhead .chev { color: var(--muted); transition: transform .2s; font-size: 14px; }
   .qopen .qhead .chev { transform: rotate(180deg); }
   .qbody { border-top: 1px solid var(--line); }
+  #salahCard.fold .grid { border-top: 1px solid var(--line); }
   .qrow { display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-top: 1px solid var(--line); }
   .qrow:first-child { border-top: 0; }
   .qrow .p { flex: 1; font-weight: 500; }
@@ -126,8 +127,13 @@
       <button id="dNext" aria-label="Next day">›</button>
     </div>
 
-    <div class="card">
-      <h2>Ṣalāh</h2>
+    <div class="card" id="salahCard">
+      <h2 id="sTitle">Ṣalāh</h2>
+      <button class="qhead" id="sToggle" aria-expanded="false" hidden>
+        <span class="t">Ṣalāh</span>
+        <span class="left" id="sSummary"></span>
+        <span class="chev">▼</span>
+      </button>
       <table class="grid" id="salah">
         <thead><tr><th></th><th>On time</th><th>Jamāʿa</th><th>Sunan</th></tr></thead>
         <tbody></tbody>
@@ -263,6 +269,7 @@ const demoApi = {
   getInit: () => {
     const q = demoStore.get('qada') || {};
     return { murid: { name: 'Demo Murid', qada: true, zikr: '200 + 200',
+      salahFold: new URLSearchParams(location.search).has('fold'),
       qadaStartDate: q.date || '', qadaStart: q.counts || null } };
   },
   getDay: d => {
@@ -414,6 +421,20 @@ $('#qRows').addEventListener('click', e => {
   day[k] = next; renderQada(); schedule('day');
 });
 
+/* Ṣalāh as a drop-down, for murids the shaykh has excused from tracking it */
+const salahTicks = r => PRAYERS.reduce((n, p) => n + PARTS.filter(x => r[p + ' ' + x] === true).length, 0);
+function renderSalahFold() {
+  if (!murid.salahFold) return;
+  const n = salahTicks(day);
+  $('#sSummary').innerHTML = n ? n + ' <small>/ 15</small>' : '<small>Optional</small>';
+}
+function setSOpen(open) {
+  $('#salah').hidden = !open;
+  $('#salahCard').classList.toggle('qopen', open);
+  $('#sToggle').setAttribute('aria-expanded', open);
+}
+$('#sToggle').onclick = () => setSOpen($('#salah').hidden);
+
 function renderDay() {
   const d = new Date(curDate + 'T12:00:00');
   $('#dLabel').innerHTML = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }) +
@@ -426,6 +447,7 @@ function renderDay() {
     el.setAttribute('aria-pressed', on);
   });
   $('#notes').value = day.Notes || '';
+  renderSalahFold();
   renderQada();
 }
 
@@ -484,8 +506,8 @@ $('#mNext').onclick = () => shiftMonth(1);
 
 /* ---------- history ---------- */
 function summary(r) {
-  const s = PRAYERS.reduce((n, p) => n + PARTS.filter(x => r[p + ' ' + x] === true).length, 0);
-  const bits = ['Ṣalāh ' + s + '/15'];
+  const s = salahTicks(r);
+  const bits = murid.salahFold && !s ? [] : ['Ṣalāh ' + s + '/15'];
   const q = QADA.reduce((n, p) => n + num(r['Qada ' + p]), 0);
   if (murid.qada && q > 0) bits.push('Qaḍāʾ ' + q);
   if (r.Tasbihat === true) bits.push('Tasbīḥāt ✓');
@@ -536,6 +558,10 @@ call('getInit').then(r => {
   murid = r.murid;
   $('#who').textContent = murid.name;
   $('#qadaCard').hidden = !murid.qada;
+  if (murid.salahFold) {
+    $('#salahCard').classList.add('fold');
+    $('#sTitle').hidden = true; $('#sToggle').hidden = false; setSOpen(false);
+  }
   if (murid.zikr) $('#zikrText').textContent = murid.zikr; else $('#zikrRow').hidden = true;
   return loadDay();
 }).catch(e => {
