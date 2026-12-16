@@ -58,6 +58,14 @@
   .row .lbl { flex: 1; }
   .box.part { border-color: var(--navy); }
   .box.part::after { content: ""; width: 16px; height: 3px; border-radius: 2px; background: var(--navy); }
+  .prow { display: flex; align-items: center; padding-right: 14px; border-top: 1px solid var(--line); }
+  .card h2 + .prow { border-top: 0; }
+  .exp { flex: 1; display: flex; align-items: center; gap: 10px; min-height: 60px; padding: 10px 12px 10px 14px;
+    background: none; border: 0; font: inherit; color: inherit; text-align: left; }
+  .exp .lbl { flex: 1; }
+  .exp .n { color: var(--muted); font-size: 14px; }
+  .exp .chev { color: var(--muted); transition: transform .2s; font-size: 14px; }
+  .exp[aria-expanded=true] .chev { transform: rotate(180deg); }
   .subs { border-top: 1px solid var(--line); background: var(--soft); padding-left: 22px; }
   .subs .row { padding: 7px 14px 7px 12px; }
   .subs .row:first-child { border-top: 0; }
@@ -496,9 +504,19 @@ function subDone(k, r) {
 }
 function buildSubs(k) {
   const items = subItems(k); if (!items.length) return;
-  const parent = $('#tab-day [data-key="' + k + '"]'), box = document.createElement('div');
-  parent.querySelector('.lbl').textContent = k === 'Zikr' ? 'All assigned zikr' : 'All nawāfil';
-  box.className = 'subs';
+  // The one-tick row becomes a drop-down: its label opens the list, its box ticks everything.
+  const name = k === 'Zikr' ? 'All assigned zikr' : 'All nawāfil';
+  const parent = document.createElement('div'), box = document.createElement('div');
+  parent.className = 'prow';
+  parent.innerHTML = '<button class="exp" aria-expanded="false"><span class="lbl">' + name + '</span>' +
+    '<span class="n" data-count="' + k + '"></span><span class="chev">▼</span></button>' +
+    '<button class="box" data-key="' + k + '" aria-label="' + name + '"></button>';
+  $('#tab-day [data-key="' + k + '"]').replaceWith(parent);
+  box.className = 'subs'; box.hidden = true;
+  parent.querySelector('.exp').onclick = e => {
+    box.hidden = !box.hidden;
+    e.currentTarget.setAttribute('aria-expanded', !box.hidden);
+  };
   items.forEach(x => {
     const b = document.createElement('button'), l = document.createElement('span'), t = document.createElement('span');
     b.className = 'row'; b.dataset.sub = k; b.dataset.item = x;
@@ -513,7 +531,8 @@ function renderSubs() {
     const all = subItems(k); if (!all.length) return;
     const did = subDone(k, day), part = did.length > 0 && did.length < all.length;
     const parent = $('#tab-day [data-key="' + k + '"]');
-    parent.querySelector('.box').classList.toggle('part', part);
+    parent.classList.toggle('part', part);
+    $('[data-count="' + k + '"]').textContent = did.length + ' / ' + all.length;
     if (part) parent.setAttribute('aria-pressed', 'mixed');
     document.querySelectorAll('[data-sub="' + k + '"]').forEach(b => {
       const on = did.includes(b.dataset.item);
