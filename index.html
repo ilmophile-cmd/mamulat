@@ -7,7 +7,9 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>Ma'mulat Tracker</title>
 <link rel="icon" type="image/png" sizes="512x512" href="icon.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon.png">
+<link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
 <style>
@@ -234,7 +236,14 @@
 // The Google script that stores everything in the master Sheet. Called without sign-in
 // cookies, so a browser signed in to several Google accounts can't break it.
 const API_URL = 'https://script.google.com/macros/s/AKfycby7nIAJKF5Wm5S8vRwbSfyRjE3N50cgDLAKWdzLYIMWmI7RuxAzO4Rp5LDjlssnnKQWnQ/exec';
-const TOKEN = (new URLSearchParams(location.search).get('t') || '').replace(/[^0-9a-f]/g, '');
+// The link's token is remembered on this device, in case a home-screen icon opens the page without it.
+const TOKEN = (() => {
+  const t = (new URLSearchParams(location.search).get('t') || '').replace(/[^0-9a-f]/g, '');
+  try {
+    if (t) localStorage.setItem('mm-token', t);
+    return t || localStorage.getItem('mm-token') || '';
+  } catch (e) { return t; }
+})();
 const PRAYERS = ['Fajr', 'Zuhr', 'Asr', 'Maghrib', 'Isha'];
 const QADA = PRAYERS.concat(['Witr']);
 const PRAYER_LABEL = { Fajr: 'Fajr', Zuhr: 'Ẓuhr', Asr: 'ʿAṣr', Maghrib: 'Maghrib', Isha: 'ʿIshāʾ', Witr: 'Witr' };
