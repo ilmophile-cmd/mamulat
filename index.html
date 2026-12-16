@@ -56,6 +56,12 @@
     color: inherit; }
   .card h2 + .row { border-top: 0; }
   .row .lbl { flex: 1; }
+  .box.part { border-color: var(--navy); }
+  .box.part::after { content: ""; width: 16px; height: 3px; border-radius: 2px; background: var(--navy); }
+  .subs { border-top: 1px solid var(--line); background: var(--soft); padding-left: 22px; }
+  .subs .row { padding: 7px 14px 7px 12px; }
+  .subs .row:first-child { border-top: 0; }
+  .subs .box { width: 34px; height: 34px; border-radius: 9px; font-size: 19px; }
   .row .lbl small { display: block; color: var(--muted); font-size: 13px; }
   .reminder { padding: 2px 14px 14px; }
   .ar { font-family: var(--arabic); direction: rtl; text-align: right; }
@@ -303,7 +309,7 @@ const demoStore = {
 const demoApi = {
   getInit: () => {
     const q = demoStore.get('qada') || {};
-    return { murid: { name: 'Demo Murid', qada: true, zikr: '200 + 200',
+    return { murid: { name: 'Demo Murid', qada: true, zikr: new URLSearchParams(location.search).get('zikr') || '200 + 200',
       salahFold: new URLSearchParams(location.search).has('fold'),
       nawafil: new URLSearchParams(location.search).get('nafl') || '',
       qadaStartDate: q.date || '', qadaStart: q.counts || null } };
@@ -472,6 +478,51 @@ function setSOpen(open) {
 }
 $('#sToggle').onclick = () => setSOpen($('#salah').hidden);
 
+/* A parent tick with its own ticks underneath: used when the Sheet's "Zikr assigned" or
+   "Nawafil assigned" lists items separated by ";". The day's cell holds TRUE when all are done,
+   otherwise the names of those done ("Tahajjud; Awwābīn"), so no extra columns are needed. */
+const TAWBA = 'Ṣalāt al-tawba & shukr';
+const splitItems = v => String(v == null || v === false ? '' : v).split(';').map(x => x.trim()).filter(Boolean);
+function subItems(k) {
+  const src = k === 'Zikr' ? murid.zikr : k === 'Nawafil' ? murid.nawafil : '';
+  if (!String(src).includes(';')) return [];
+  return (k === 'Nawafil' ? [TAWBA] : []).concat(splitItems(src));
+}
+function subDone(k, r) {
+  const all = subItems(k);
+  if (r[k] === true) return all;
+  const did = splitItems(r[k]);
+  return all.filter(x => did.includes(x));
+}
+function buildSubs(k) {
+  const items = subItems(k); if (!items.length) return;
+  const parent = $('#tab-day [data-key="' + k + '"]'), box = document.createElement('div');
+  parent.querySelector('.lbl').textContent = k === 'Zikr' ? 'All assigned zikr' : 'All nawāfil';
+  box.className = 'subs';
+  items.forEach(x => {
+    const b = document.createElement('button'), l = document.createElement('span'), t = document.createElement('span');
+    b.className = 'row'; b.dataset.sub = k; b.dataset.item = x;
+    l.className = 'lbl'; l.textContent = x; t.className = 'box';
+    if (x === TAWBA) { const m = document.createElement('small'); m.textContent = '2–4 rakʿāt before sleeping'; l.appendChild(m); }
+    b.append(l, t); box.appendChild(b);
+  });
+  parent.after(box);
+}
+function renderSubs() {
+  ['Zikr', 'Nawafil'].forEach(k => {
+    const all = subItems(k); if (!all.length) return;
+    const did = subDone(k, day), part = did.length > 0 && did.length < all.length;
+    const parent = $('#tab-day [data-key="' + k + '"]');
+    parent.querySelector('.box').classList.toggle('part', part);
+    if (part) parent.setAttribute('aria-pressed', 'mixed');
+    document.querySelectorAll('[data-sub="' + k + '"]').forEach(b => {
+      const on = did.includes(b.dataset.item);
+      b.querySelector('.box').classList.toggle('on', on);
+      b.setAttribute('aria-pressed', on);
+    });
+  });
+}
+
 function renderDay() {
   const d = new Date(curDate + 'T12:00:00');
   $('#dLabel').innerHTML = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }) +
@@ -484,6 +535,7 @@ function renderDay() {
     el.setAttribute('aria-pressed', on);
   });
   $('#notes').value = day.Notes || '';
+  renderSubs();
   renderSalahFold();
   renderQada();
 }
@@ -512,6 +564,15 @@ document.addEventListener('click', e => {
   day[el.dataset.key] = day[el.dataset.key] !== true;
   renderDay(); schedule('day');
   if (day[el.dataset.key] && dayComplete()) showMubarak();
+});
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-sub]');
+  if (!el || loading) return;
+  const k = el.dataset.sub, x = el.dataset.item, all = subItems(k), had = subDone(k, day);
+  const did = all.filter(i => i === x ? !had.includes(x) : had.includes(i));
+  day[k] = did.length === all.length ? true : did.length ? did.join('; ') : false;
+  renderDay(); schedule('day');
+  if (day[k] === true && dayComplete()) showMubarak();
 });
 
 /* Mubārak: when the last tick of a day is made. Jamāʿa, qaḍāʾ and notes don't count, nor does
@@ -625,12 +686,17 @@ $('#mNext').onclick = () => shiftMonth(1);
 function summary(r) {
   const s = salahTicks(r);
   const bits = murid.salahFold && !s ? [] : ['Ṣalāh ' + s + '/' + SALAH_TOTAL];
+  const group = (k, label) => {
+    const n = subDone(k, r).length;
+    if (r[k] === true) bits.push(label + ' ✓');
+    else if (n) bits.push(label + ' ' + n + '/' + subItems(k).length);
+  };
   const q = QADA.reduce((n, p) => n + num(r['Qada ' + p]), 0);
   if (murid.qada && q > 0) bits.push('Qaḍāʾ ' + q);
   if (r.Tasbihat === true) bits.push('Tasbīḥāt ✓');
-  if (murid.zikr && r.Zikr === true) bits.push('Zikr ✓');
+  if (murid.zikr) group('Zikr', 'Zikr');
   if (r.Tilawa === true) bits.push('Tilāwa ✓');
-  if (r.Nawafil === true) bits.push('Nawāfil ✓');
+  group('Nawafil', 'Nawāfil');
   if (r.Munajat === true) bits.push('Munājāt ✓');
   return bits.join(' · ');
 }
@@ -676,12 +742,13 @@ call('getInit').then(r => {
   $('#who').textContent = murid.name;
   $('#qadaCard').hidden = !murid.qada;
   // Tawba & shukr is everyone's; the Sheet's text adds a murid's extras (e.g. "Tahajjud").
-  if (murid.nawafil) $('#nafLbl').firstChild.textContent = 'Ṣalāt al-tawba & shukr + ' + murid.nawafil + ' ';
+  if (murid.nawafil && !murid.nawafil.includes(';')) $('#nafLbl').firstChild.textContent = 'Ṣalāt al-tawba & shukr + ' + murid.nawafil + ' ';
   if (murid.salahFold) {
     $('#salahCard').classList.add('fold');
     $('#sTitle').hidden = true; $('#sToggle').hidden = false; setSOpen(false);
   }
   if (murid.zikr) $('#zikrText').textContent = murid.zikr; else $('#zikrRow').hidden = true;
+  buildSubs('Zikr'); buildSubs('Nawafil');
   return loadDay();
 }).catch(e => {
   document.querySelector('main').innerHTML = '<div class="fatal">' + errMsg(e) + '</div>';
