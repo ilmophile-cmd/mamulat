@@ -106,7 +106,7 @@
   .btn.ghost { background: var(--soft); color: var(--navy); }
   .link { background: none; border: 0; color: var(--navy-2); font: inherit; font-size: 14px;
     text-decoration: underline; padding: 10px 14px 12px; }
-  input[type=number], textarea { font: inherit; border: 1px solid var(--line);
+  input[type=number], input[type=password], textarea { font: inherit; border: 1px solid var(--line);
     border-radius: 8px; padding: 8px 10px; background: #fff; color: inherit; }
   textarea { width: 100%; min-height: 84px; resize: vertical; }
   .pad { padding: 4px 14px 14px; }
@@ -117,6 +117,19 @@
   .hist a { display: block; padding: 11px 14px; border-top: 1px solid var(--line); color: inherit;
     text-decoration: none; }
   .hist a:first-of-type { border-top: 0; }
+  .rep { border-top: 1px solid var(--line); }
+  .rep:first-child { border-top: 0; }
+  .rep summary { padding: 12px 14px; font-weight: 600; color: var(--navy); cursor: pointer; }
+  .rep summary small { font-weight: 400; color: var(--muted); margin-left: 6px; }
+  .rep .sec { padding: 0 14px 12px; }
+  .rep .sec b { display: block; font-size: 13px; color: var(--muted); font-weight: 600; }
+  .rep .sec div { white-space: pre-wrap; overflow-wrap: anywhere; }
+  .rep .reply { margin: 0 14px 14px; padding: 12px; background: var(--soft);
+    border-left: 3px solid var(--gold); border-radius: 8px; }
+  .lockform input { width: 100%; font-size: 22px; text-align: center; letter-spacing: 8px; margin: 10px 0; }
+  .lockform .btn { width: 100%; }
+  .lockform p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
+  .lockform .bad, .qsetup .bad { color: #a2382b; }
   .hist .hd { font-weight: 600; color: var(--navy); }
   .hist .hs { color: var(--muted); font-size: 13px; }
   .empty { color: var(--muted); padding: 14px; }
@@ -253,8 +266,46 @@
 
   <!-- ===== HISTORY ===== -->
   <section id="tab-hist" hidden>
-    <div class="card hist" id="hist"><div class="empty">Loading…</div></div>
+    <div class="card" id="hdCard">
+      <button class="qhead" data-fold="hdCard" aria-expanded="false">
+        <span class="t">Daily</span><span class="left" id="hdSum"></span><span class="chev">▼</span>
+      </button>
+      <div class="qbody hist" id="hist" hidden></div>
+    </div>
+    <div class="card" id="hrCard">
+      <button class="qhead" data-fold="hrCard" aria-expanded="false">
+        <span class="t">Monthly replies</span><span class="left" id="hrSum"></span><span class="chev">▼</span>
+      </button>
+      <div class="qbody" id="replies" hidden></div>
+    </div>
   </section>
+
+  <!-- ===== PIN (optional, for Month and History) ===== -->
+  <section id="tab-lock" hidden>
+    <div class="card">
+      <h2>Enter your PIN</h2>
+      <form class="pad lockform" id="lockForm">
+        <input type="password" id="lockPin" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="4-digit PIN">
+        <button class="btn" type="submit">Open</button>
+        <p class="bad" id="lockMsg" hidden></p>
+        <p>Forgotten it? Email me and I'll clear it for you.</p>
+      </form>
+    </div>
+  </section>
+  <div class="card" id="pinCard" hidden>
+    <button class="link" id="pinOpen"></button>
+    <form class="qsetup" id="pinForm" hidden>
+      <p>Month and History will ask for this PIN. Today will still open without it.</p>
+      <label>New PIN (4 digits)<input type="password" id="pin1" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+      <label>Repeat it<input type="password" id="pin2" inputmode="numeric" maxlength="4" autocomplete="off"></label>
+      <p class="bad" id="pinMsg" hidden></p>
+      <div class="btns">
+        <button class="btn ghost" type="button" id="pinCancel">Cancel</button>
+        <button class="btn" type="submit">Save PIN</button>
+      </div>
+      <button class="link" type="button" id="pinRemove">Remove the PIN</button>
+    </form>
+  </div>
 </main>
 
 <div class="status" id="status">Loading…</div>
@@ -317,7 +368,7 @@ const demoStore = {
 const demoApi = {
   getInit: () => {
     const q = demoStore.get('qada') || {};
-    return { murid: { name: 'Demo Murid', qada: true, zikr: new URLSearchParams(location.search).get('zikr') || '200 + 200',
+    return { murid: { name: 'Demo Murid', qada: true, hasPin: !!demoStore.get('pin'), zikr: new URLSearchParams(location.search).get('zikr') || '200 + 200',
       salahFold: new URLSearchParams(location.search).has('fold'),
       nawafil: new URLSearchParams(location.search).get('nafl') || '',
       qadaStartDate: q.date || '', qadaStart: q.counts || null } };
@@ -336,9 +387,19 @@ const demoApi = {
     const idx = demoStore.get('idx') || []; if (!idx.includes(d)) idx.push(d); demoStore.set('idx', idx);
     return { ok: true }; },
   saveQadaStart: (d, counts) => { demoStore.set('qada', { date: d, counts }); return { ok: true }; },
-  getMonth: m => demoStore.get('m:' + m),
-  saveMonth: (m, data) => { demoStore.set('m:' + m, data); return { ok: true }; },
-  getHistory: () => (demoStore.get('idx') || []).sort().reverse().map(d => demoStore.get('d:' + d))
+  checkPin: p => {
+    const want = demoStore.get('pin');
+    if (want && !p) throw new Error('PIN needed');
+    if (want && want !== p) throw new Error('Wrong PIN');
+    return { ok: true };
+  },
+  setPin: (p, n) => { demoApi.checkPin(p); demoStore.set('pin', n); return { ok: true }; },
+  getMonth: (m, p) => { demoApi.checkPin(p); return demoStore.get('m:' + m); },
+  saveMonth: (m, data, p) => { demoApi.checkPin(p); demoStore.set('m:' + m, data); return { ok: true }; },
+  getReplies: p => { demoApi.checkPin(p); return [{ Month: '2026-11', 'Replied on': '2026-12-02',
+    Consistency: '', States: 'An example of a monthly report.', Study: '', Majalis: '', Questions: 'An example question?',
+    Reply: 'The shaykh\'s reply appears here.\n\nThis one is only an example.' }]; },
+  getHistory: p => demoApi.checkPin(p) && (demoStore.get('idx') || []).sort().reverse().map(d => demoStore.get('d:' + d))
 };
 
 /* ---------- state ---------- */
@@ -349,6 +410,8 @@ const today = () => iso(new Date());
 const num = v => Number(v) || 0;
 let murid = null, curDate = today(), curMonth = today().slice(0, 7), day = {}, month = {};
 let qadaOther = {}, loading = false;
+let pin = '', curTab = 'day', wantTab = 'month', hiddenAt = 0;   // pin: kept in memory only, never stored
+const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function blankDay() {
   const o = {};
@@ -374,7 +437,7 @@ function flush() {
   clearTimeout(saveTimer);
   if (!pending) return Promise.resolve();
   const kind = pending; pending = null;
-  const p = kind === 'day' ? call('saveDay', curDate, day) : call('saveMonth', curMonth, month);
+  const p = kind === 'day' ? call('saveDay', curDate, day) : call('saveMonth', curMonth, month, pin);
   return p.then(() => status('Saved ✓'))
           .catch(e => { status('Not saved: ' + errMsg(e) + '. Tap to retry.', true); pending = kind; });
 }
@@ -685,9 +748,9 @@ function renderMonth() {
 }
 function loadMonth() {
   loading = true; status('Loading…');
-  return call('getMonth', curMonth).then(r => {
+  return call('getMonth', curMonth, pin).then(r => {
     month = r || {}; renderMonth(); loading = false; status(r ? 'Saved ✓' : 'Nothing entered yet for this month');
-  }).catch(e => { loading = false; status(errMsg(e), true); });
+  }).catch(e => { loading = false; if (!askPin(e, 'month')) status(errMsg(e), true); });
 }
 function shiftMonth(n) {
   flush().then(() => {
@@ -721,8 +784,10 @@ function summary(r) {
 }
 function loadHist() {
   status('Loading…');
-  call('getHistory').then(rows => {
+  Promise.all([call('getHistory', pin), call('getReplies', pin)]).then(([rows, replies]) => {
+    renderReplies(replies || []);
     const h = $('#hist');
+    $('#hdSum').innerHTML = '<small>' + ((rows || []).length || 'None yet') + '</small>';
     if (!rows || !rows.length) { h.innerHTML = '<div class="empty">No entries yet.</div>'; status(''); return; }
     h.innerHTML = rows.map(r => {
       const d = new Date(r.Date + 'T12:00:00');
@@ -731,26 +796,108 @@ function loadHist() {
         '</div><div class="hs">' + summary(r) + '</div></a>';
     }).join('');
     status('');
-  }).catch(e => status(errMsg(e), true));
+  }).catch(e => { if (!askPin(e, 'hist')) status(errMsg(e), true); });
 }
+const REPORT_LABEL = { Consistency: 'Consistency', States: 'States & situations', Study: 'Study',
+  Majalis: 'Majālis & ṣuḥbat', Questions: 'Questions' };
+function renderReplies(list) {
+  $('#hrSum').innerHTML = '<small>' + (list.length || 'None yet') + '</small>';
+  $('#replies').innerHTML = list.map(r =>
+    '<details class="rep"><summary>' +
+      new Date(r.Month + '-15T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) +
+      (/^\d{4}-\d{2}-\d{2}$/.test(r['Replied on']) ? '<small>Replied ' + new Date(r['Replied on'] + 'T12:00:00')
+        .toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + '</small>' : '') + '</summary>' +
+      '<div class="sec reply"><b>Reply</b><div>' + esc(r.Reply) + '</div></div>' +
+      Object.keys(REPORT_LABEL).filter(k => String(r[k] || '').trim()).map(k =>
+        '<div class="sec"><b>' + esc(REPORT_LABEL[k]) + '</b><div>' + esc(r[k]) + '</div></div>').join('') +
+    '</details>').join('') || '<div class="empty">No replies yet.</div>';
+}
+document.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => {
+  const card = $('#' + b.dataset.fold), open = !card.classList.contains('qopen');
+  card.classList.toggle('qopen', open);
+  card.querySelector('.qbody').hidden = !open;
+  b.setAttribute('aria-expanded', open);
+});
 $('#hist').addEventListener('click', e => {
   const a = e.target.closest('a[data-date]'); if (!a) return;
-  e.preventDefault(); curDate = a.dataset.date; showTab('day'); loadDay();
+  e.preventDefault(); curDate = a.dataset.date; openTab('day');
 });
 
 /* ---------- tabs ---------- */
 function showTab(t) {
-  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
-  ['day', 'month', 'hist'].forEach(x => $('#tab-' + x).hidden = x !== t);
+  curTab = t;
+  const on = t === 'lock' ? wantTab : t;
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === on));
+  ['day', 'month', 'hist', 'lock'].forEach(x => $('#tab-' + x).hidden = x !== t);
+  $('#pinCard').hidden = t !== 'month' && t !== 'hist';
+  closePinForm();
   window.scrollTo(0, 0);
 }
+function openTab(t) {
+  if (t !== 'day' && murid && murid.hasPin && !pin) {
+    wantTab = t; showTab('lock'); status('');
+    $('#lockPin').value = ''; $('#lockMsg').hidden = true; $('#lockPin').focus();
+    return;
+  }
+  showTab(t);
+  if (t === 'month') loadMonth();
+  if (t === 'hist') loadHist();
+  if (t === 'day') loadDay();
+}
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  flush().then(() => {
-    showTab(b.dataset.tab);
-    if (b.dataset.tab === 'month') loadMonth();
-    if (b.dataset.tab === 'hist') loadHist();
-    if (b.dataset.tab === 'day') loadDay();
-  });
+  flush().then(() => openTab(b.dataset.tab));
+});
+
+/* ---------- optional PIN for Month and History ---------- */
+// The PIN was set or changed on another device: ask for it.
+function askPin(e, t) {
+  if (!/^(PIN needed|Wrong PIN)/.test(errMsg(e))) return false;
+  murid.hasPin = true; lock(t);
+  return true;
+}
+function lock(t) {
+  pin = ''; month = {};
+  document.querySelectorAll('[data-mkey]').forEach(x => x.value = '');
+  $('#hist').innerHTML = $('#replies').innerHTML = '';
+  if (t !== 'day') openTab(t);
+}
+$('#lockForm').onsubmit = e => {
+  e.preventDefault();
+  const p = $('#lockPin').value;
+  status('Checking…');
+  call('checkPin', p).then(() => { pin = p; $('#lockPin').value = ''; openTab(wantTab); })
+    .catch(err => {
+      status(''); $('#lockPin').value = '';
+      $('#lockMsg').textContent = errMsg(err); $('#lockMsg').hidden = false;
+    });
+};
+function closePinForm() {
+  $('#pinForm').hidden = true; $('#pinOpen').hidden = false;
+  $('#pin1').value = $('#pin2').value = ''; $('#pinMsg').hidden = true;
+  $('#pinOpen').textContent = murid && murid.hasPin ? 'Change or remove your PIN'
+    : 'Add a PIN for Month and History (optional)';
+  $('#pinRemove').hidden = !(murid && murid.hasPin);
+}
+function savePin(n) {
+  status('Saving…');
+  flush().then(() => call('setPin', pin, n)).then(() => {
+    pin = n; murid.hasPin = !!n; closePinForm(); status(n ? 'PIN saved ✓' : 'PIN removed ✓');
+  }).catch(e => { $('#pinMsg').textContent = errMsg(e); $('#pinMsg').hidden = false; status(''); });
+}
+$('#pinOpen').onclick = () => { $('#pinForm').hidden = false; $('#pinOpen').hidden = true; $('#pin1').focus(); };
+$('#pinCancel').onclick = closePinForm;
+$('#pinRemove').onclick = () => savePin('');
+$('#pinForm').onsubmit = e => {
+  e.preventDefault();
+  const a = $('#pin1').value, b = $('#pin2').value;
+  const bad = !/^\d{4}$/.test(a) ? 'The PIN must be 4 digits.' : a !== b ? "The two PINs don't match." : '';
+  $('#pinMsg').textContent = bad; $('#pinMsg').hidden = !bad;
+  if (!bad) savePin(a);
+};
+// Ask again after five minutes away from the app (unless something is still unsaved).
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { hiddenAt = Date.now(); if (pending) flush(); return; }
+  if (pin && !pending && Date.now() - hiddenAt > 5 * 60000) lock(curTab);
 });
 
 /* ---------- start ---------- */
