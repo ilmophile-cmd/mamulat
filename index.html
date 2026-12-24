@@ -815,15 +815,22 @@ function summary(r) {
 /* One bar per maʿmūl for a month: completed out of every day since he began, so a day left blank
    counts as not completed. Today counts only once something is entered for it. */
 const HIST_MAX = 120;   // the most days getHistory returns
-let histRows = [], histMonth = '', histFrom = '', histTo = '';
+let histCut = false, histRows = [], histMonth = '', histFrom = '', histTo = '';
 const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
+// A day can be in the Sheet twice (two saves at the same moment). Each save holds the whole day,
+// so only the latest one is used.
+function onePerDay(rows) {
+  const by = {};
+  rows.forEach(r => { if (!by[r.Date] || String(r.Updated || '') > String(by[r.Date].Updated || '')) by[r.Date] = r; });
+  return Object.keys(by).sort().reverse().map(d => by[d]);
+}
 function setHistRange() {
   const dates = histRows.map(r => r.Date).filter(d => d <= today()).sort();
   $('#hBars').hidden = !dates.length;
   if (!dates.length) return;
   histFrom = dates[0];
   // Older days were cut off: begin at the first whole month.
-  if (histRows.length >= HIST_MAX && histFrom.slice(8) !== '01') {
+  if (histCut && histFrom.slice(8) !== '01') {
     let d = histFrom; while (d.slice(8) !== '01') d = addDays(d, 1);
     if (d <= dates[dates.length - 1]) histFrom = d;
   }
@@ -867,10 +874,11 @@ function loadHist() {
   Promise.all([call('getHistory', pin), call('getReplies', pin)]).then(([rows, replies]) => {
     renderReplies(replies || []);
     const h = $('#hist');
-    histRows = rows || []; setHistRange();
+    histCut = (rows || []).length >= HIST_MAX;
+    rows = histRows = onePerDay(rows || []); setHistRange();
     $('#hdSum').innerHTML = histRows.length ? '' : '<small>None yet</small>';
     $('#dlSum').innerHTML = '<small>' + (histRows.length || '') + '</small>';
-    if (!rows || !rows.length) { h.innerHTML = '<div class="empty">No entries yet.</div>'; status(''); return; }
+    if (!rows.length) { h.innerHTML = '<div class="empty">No entries yet.</div>'; status(''); return; }
     h.innerHTML = rows.map(r => {
       const d = new Date(r.Date + 'T12:00:00');
       return '<a href="#" data-date="' + r.Date + '"><div class="hd">' +
