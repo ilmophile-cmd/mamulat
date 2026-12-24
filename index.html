@@ -114,9 +114,6 @@
     padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96);
     border-top: 1px solid var(--line); color: var(--muted); }
   .status.err { color: #a2382b; }
-  .hist a { display: block; padding: 11px 14px; border-top: 1px solid var(--line); color: inherit;
-    text-decoration: none; }
-  .hist a:first-of-type { border-top: 0; }
   /* history: one bar per maʿmūl, for a month */
   .mbar { margin: 10px 12px 2px; }
   .key { display: flex; gap: 16px; font-size: 13px; color: var(--muted); padding: 8px 14px 0; }
@@ -130,7 +127,6 @@
   .b .t b { color: var(--ink); font-weight: 600; }
   .m { height: 10px; border-radius: 4px; background: #dfe3ec; overflow: hidden; }
   .m i { display: block; height: 100%; background: var(--navy); border-radius: 0 4px 4px 0; }
-  .days { border-top: 1px solid var(--line); }
   .rep { border-top: 1px solid var(--line); }
   .rep:first-child { border-top: 0; }
   .rep summary { padding: 12px 14px; font-weight: 600; color: var(--navy); cursor: pointer; }
@@ -144,8 +140,6 @@
   .lockform .btn { width: 100%; }
   .lockform p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
   .lockform .bad, .qsetup .bad { color: #a2382b; }
-  .hist .hd { font-weight: 600; color: var(--navy); }
-  .hist .hs { color: var(--muted); font-size: 13px; }
   .empty { color: var(--muted); padding: 14px; }
   .fatal { padding: 40px 20px; text-align: center; color: var(--muted); }
   .demo { background: var(--gold); color: #2a210a; font-size: 12px; text-align: center; padding: 4px; }
@@ -294,12 +288,7 @@
           <div class="key"><span><i></i>Completed</span><span><i class="n"></i>Not completed</span></div>
           <div class="bars" id="bars"></div>
         </div>
-        <div class="days" id="dayList">
-          <button class="qhead" data-fold="dayList" aria-expanded="false">
-            <span class="t">Day by day</span><span class="left" id="dlSum"></span><span class="chev">▼</span>
-          </button>
-          <div class="qbody hist" id="hist" hidden></div>
-        </div>
+        <div class="empty" id="hEmpty" hidden>No entries yet.</div>
       </div>
     </div>
     <div class="card" id="hrCard">
@@ -795,23 +784,6 @@ $('#mPrev').onclick = () => shiftMonth(-1);
 $('#mNext').onclick = () => shiftMonth(1);
 
 /* ---------- history ---------- */
-function summary(r) {
-  const s = salahTicks(r);
-  const bits = murid.salahFold && !s ? [] : ['Ṣalāh ' + s + '/' + SALAH_TOTAL];
-  const group = (k, label) => {
-    const n = subDone(k, r).length;
-    if (r[k] === true) bits.push(label + ' ✓');
-    else if (n) bits.push(label + ' ' + n + '/' + subItems(k).length);
-  };
-  const q = QADA.reduce((n, p) => n + num(r['Qada ' + p]), 0);
-  if (murid.qada && q > 0) bits.push('Qaḍāʾ ' + q);
-  if (r.Tasbihat === true) bits.push('Tasbīḥāt ✓');
-  if (murid.zikr) group('Zikr', 'Zikr');
-  if (r.Tilawa === true) bits.push('Tilāwa ✓');
-  group('Nawafil', 'Nawāfil');
-  if (r.Munajat === true) bits.push('Munājāt ✓');
-  return bits.join(' · ');
-}
 /* One bar per maʿmūl for a month: completed out of every day since he began, so a day left blank
    counts as not completed. Today counts only once something is entered for it. */
 const HIST_MAX = 120;   // the most days getHistory returns
@@ -826,7 +798,7 @@ function onePerDay(rows) {
 }
 function setHistRange() {
   const dates = histRows.map(r => r.Date).filter(d => d <= today()).sort();
-  $('#hBars').hidden = !dates.length;
+  $('#hBars').hidden = !dates.length; $('#hEmpty').hidden = !!dates.length;
   if (!dates.length) return;
   histFrom = dates[0];
   // Older days were cut off: begin at the first whole month.
@@ -873,18 +845,9 @@ function loadHist() {
   status('Loading…');
   Promise.all([call('getHistory', pin), call('getReplies', pin)]).then(([rows, replies]) => {
     renderReplies(replies || []);
-    const h = $('#hist');
     histCut = (rows || []).length >= HIST_MAX;
-    rows = histRows = onePerDay(rows || []); setHistRange();
+    histRows = onePerDay(rows || []); setHistRange();
     $('#hdSum').innerHTML = histRows.length ? '' : '<small>None yet</small>';
-    $('#dlSum').innerHTML = '<small>' + (histRows.length || '') + '</small>';
-    if (!rows.length) { h.innerHTML = '<div class="empty">No entries yet.</div>'; status(''); return; }
-    h.innerHTML = rows.map(r => {
-      const d = new Date(r.Date + 'T12:00:00');
-      return '<a href="#" data-date="' + r.Date + '"><div class="hd">' +
-        d.toLocaleDateString(undefined, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) +
-        '</div><div class="hs">' + summary(r) + '</div></a>';
-    }).join('');
     status('');
   }).catch(e => { if (!askPin(e, 'hist')) status(errMsg(e), true); });
 }
@@ -908,11 +871,6 @@ document.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => {
   card.querySelector('.qbody').hidden = !open;
   b.setAttribute('aria-expanded', open);
 });
-$('#hist').addEventListener('click', e => {
-  const a = e.target.closest('a[data-date]'); if (!a) return;
-  e.preventDefault(); curDate = a.dataset.date; openTab('day');
-});
-
 /* ---------- tabs ---------- */
 function showTab(t) {
   curTab = t;
@@ -948,7 +906,7 @@ function askPin(e, t) {
 function lock(t) {
   pin = ''; month = {};
   document.querySelectorAll('[data-mkey]').forEach(x => x.value = '');
-  $('#hist').innerHTML = $('#replies').innerHTML = $('#bars').innerHTML = $('#dlSum').innerHTML = '';
+  $('#replies').innerHTML = $('#bars').innerHTML = '';
   histRows = []; $('#hBars').hidden = true;
   if (t !== 'day') openTab(t);
 }
