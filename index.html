@@ -488,13 +488,15 @@ function flush() {
   clearTimeout(saveTimer); saveTimer = null;
   sync();
   if (!pending) return Promise.resolve();
-  pending = null;
+  pending = null; monthSaves++;
   return call('saveMonth', curMonth, month, pin).then(() => status('Saved ✓'))
-    .catch(e => { status('Not saved: ' + errMsg(e) + ' Tap to retry.', true); pending = 'month'; });
+    .catch(e => { status('Not saved: ' + errMsg(e) + ' Tap to retry.', true); pending = 'month'; })
+    .finally(() => { monthSaves--; monthEdits++; });
 }
 $('#status').addEventListener('click', () => {
   if (pending) flush();
   else if (loadFailed && curTab === 'day') loadDay();
+  else if (curTab === 'month' && !months[curMonth]) loadMonth();
   else if (unsent()) sync();
 });
 window.addEventListener('pagehide', flush);
@@ -937,14 +939,47 @@ function renderMonth() {
   $('#mLabel').innerHTML = d.toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) +
     '<small>Monthly report</small>';
   $('#mNext').disabled = curMonth >= today().slice(0, 7);
-  document.querySelectorAll('[data-mkey]').forEach(t => t.value = month[t.dataset.mkey] || '');
+  document.querySelectorAll('[data-mkey]').forEach(t => {
+    const v = String(month[t.dataset.mkey] || '');
+    if (t.value !== v) t.value = v;
+    t.disabled = !months[curMonth];   // not until his saved text is here, so nothing is written over it
+  });
+}
+/* The month on screen and the three before it are asked for together, so stepping back is instant.
+   They stay in memory only (never on the phone) and are forgotten when the PIN locks. */
+const MONTHS_AHEAD = 3;
+let months = {}, monthAt = {}, monthAsked = {}, monthEdits = 0, monthSaves = 0;
+const addMonths = (m, n) => { const d = new Date(m + '-15T12:00:00'); d.setMonth(d.getMonth() + n); return iso(d).slice(0, 7); };
+function showMonth() {
+  const m = months[curMonth];
+  month = m || {}; loading = !m; renderMonth();
+  status(!m ? 'Loading…' : Object.keys(m).length ? 'Saved ✓' : 'Nothing entered yet for this month');
+}
+function fetchMonth(m) {
+  if (monthAsked[m]) return;
+  const all = months, edits = monthEdits, saving = monthSaves;
+  monthAsked[m] = true;
+  call('getMonth', m, pin).then(r => {
+    if (all !== months) return;   // locked meanwhile
+    monthAsked[m] = false;
+    // Typed or saved since asking: what is on screen is newer.
+    if (months[m] && (pending || saving || monthSaves || edits !== monthEdits)) return;
+    months[m] = r || {}; monthAt[m] = Date.now();
+    if (curTab === 'month' && m === curMonth) showMonth();
+  }).catch(e => {
+    if (all !== months) return;
+    monthAsked[m] = false;
+    if (curTab !== 'month' || askPin(e, 'month')) return;
+    if (m === curMonth && !months[m]) status(errMsg(e) + ' Tap to retry.', true);
+  });
 }
 function loadMonth() {
-  if (pending) { renderMonth(); return Promise.resolve(); }   // text not saved yet: keep it
-  loading = true; status('Loading…');
-  return call('getMonth', curMonth, pin).then(r => {
-    month = r || {}; renderMonth(); loading = false; status(r ? 'Saved ✓' : 'Nothing entered yet for this month');
-  }).catch(e => { loading = false; if (!askPin(e, 'month')) status(errMsg(e), true); });
+  if (pending) { renderMonth(); return; }   // text not saved yet: keep it
+  showMonth();
+  for (let i = 0; i <= MONTHS_AHEAD; i++) {
+    const m = addMonths(curMonth, -i);
+    if (!months[m] || i === 0 && Date.now() - monthAt[m] > 60000) fetchMonth(m);
+  }
 }
 function shiftMonth(n) {
   flush().then(() => {
@@ -955,7 +990,7 @@ function shiftMonth(n) {
   });
 }
 document.querySelectorAll('[data-mkey]').forEach(t =>
-  t.oninput = () => { month[t.dataset.mkey] = t.value; schedule('month'); });
+  t.oninput = () => { month[t.dataset.mkey] = t.value; monthEdits++; schedule('month'); });
 $('#mPrev').onclick = () => shiftMonth(-1);
 $('#mNext').onclick = () => shiftMonth(1);
 
@@ -1080,7 +1115,7 @@ function askPin(e, t) {
   return true;
 }
 function lock(t) {
-  pin = ''; month = {};
+  pin = ''; month = {}; months = {}; monthAt = {}; monthAsked = {};
   document.querySelectorAll('[data-mkey]').forEach(x => x.value = '');
   $('#replies').innerHTML = $('#bars').innerHTML = '';
   histRows = []; $('#hBars').hidden = true;
