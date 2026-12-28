@@ -38,6 +38,14 @@
   .datebar button:disabled { color: var(--off); }
   .datebar .d { font-weight: 600; text-align: center; color: var(--navy); }
   .datebar .d small { display: block; font-weight: 400; color: var(--muted); font-size: 12px; }
+  /* the date opens the phone's own calendar: an invisible date field lies over it */
+  .datebar .pick { position: relative; flex: 1; border-radius: 8px; }
+  .datebar .pick:focus-within { outline: 2px solid var(--navy-2); }
+  .datebar .pick input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0;
+    padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; -webkit-appearance: none; appearance: none; }
+  .datebar .car { color: var(--muted); font-size: 11px; font-weight: 400; margin-left: 6px; }
+  #tab-day .card { transition: opacity .15s; }
+  #tab-day.busy .card { opacity: .5; }
   .card { background: #fff; border: 1px solid var(--line); border-radius: 12px;
     margin-bottom: 10px; overflow: hidden; }
   .card h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .7px; color: var(--navy-2);
@@ -175,7 +183,8 @@
   <section id="tab-day">
     <div class="datebar">
       <button id="dPrev" aria-label="Previous day">‹</button>
-      <div class="d" id="dLabel"></div>
+      <div class="d pick"><div id="dLabel"></div>
+        <input type="date" id="dPick" aria-label="Choose a date"></div>
       <button id="dNext" aria-label="Next day">›</button>
     </div>
 
@@ -456,11 +465,16 @@ function flush() {
   clearTimeout(saveTimer);
   if (!pending) return Promise.resolve();
   const kind = pending; pending = null;
+  const date = curDate;
   const p = kind === 'day' ? call('saveDay', curDate, day) : call('saveMonth', curMonth, month, pin);
   return p.then(() => status('Saved ✓'))
-          .catch(e => { status('Not saved: ' + errMsg(e) + '. Tap to retry.', true); pending = kind; });
+          .catch(e => {
+            // He has already moved to another day: never write this day's ticks there.
+            if (kind === 'day' && date !== curDate) return status('Your last change to ' + date + ' was not saved.', true);
+            status('Not saved: ' + errMsg(e) + '. Tap to retry.', true); pending = kind;
+          });
 }
-$('#status').addEventListener('click', () => { if (pending) flush(); });
+$('#status').addEventListener('click', () => { if (loadFailed && curTab === 'day') loadDay(); else if (pending) flush(); });
 window.addEventListener('pagehide', () => { if (pending) flush(); });
 
 /* ---------- daily ---------- */
@@ -624,11 +638,15 @@ function renderSubs() {
   });
 }
 
-function renderDay() {
+function renderDate() {
   const d = new Date(curDate + 'T12:00:00');
   $('#dLabel').innerHTML = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }) +
-    '<small>' + (curDate === today() ? 'Today' : d.getFullYear()) + '</small>';
+    '<span class="car" aria-hidden="true">▼</span><small>' + (curDate === today() ? 'Today' : d.getFullYear()) + '</small>';
   $('#dNext').disabled = curDate >= today();
+  $('#dPick').max = today(); $('#dPick').value = curDate;
+}
+function renderDay() {
+  renderDate();
   document.querySelectorAll('#tab-day [data-key]').forEach(el => {
     const on = day[el.dataset.key] === true;
     const box = el.classList.contains('box') ? el : el.querySelector('.box');
@@ -641,22 +659,37 @@ function renderDay() {
   renderQada();
 }
 
+let loadSeq = 0, loadFailed = false, nav = Promise.resolve();
 function loadDay() {
-  loading = true; status('Loading…');
+  // Only the latest request counts, so a slow answer can't show one day's ticks under another date.
+  const seq = ++loadSeq;
+  loading = true; loadFailed = false; renderDate(); $('#tab-day').classList.add('busy'); status('Loading…');
   return call('getDay', curDate).then(r => {
+    if (seq !== loadSeq) return;
     day = Object.assign(blankDay(), (r && r.day) || {});
     qadaOther = (r && r.qadaOther) || {};
-    renderDay(); loading = false; status(r && r.day ? 'Saved ✓' : 'Nothing entered yet for this day');
-  }).catch(e => { loading = false; status(errMsg(e), true); });
-}
-
-function shiftDay(n) {
-  flush().then(() => {
-    const d = new Date(curDate + 'T12:00:00'); d.setDate(d.getDate() + n);
-    if (iso(d) > today()) return;
-    curDate = iso(d); loadDay();
+    renderDay(); loading = false; $('#tab-day').classList.remove('busy');
+    status(r && r.day ? 'Saved ✓' : 'Nothing entered yet for this day');
+  }).catch(e => {
+    // Stays locked: ticking now would overwrite whatever is saved for this day.
+    if (seq === loadSeq) { loadFailed = true; status(errMsg(e) + ' Tap to retry.', true); }
   });
 }
+
+/* Moves to the day that pick(current day) returns, once everything ticked so far is saved. */
+function goDay(pick) {
+  nav = nav.then(flush).then(() => { if (pending) return flush(); }).then(() => {
+    const d = pick(curDate);
+    if (pending || d > today() || d === curDate) return renderDate();
+    curDate = d; loadDay();
+  });
+}
+const shiftDay = n => goDay(c => addDays(c, n));
+$('#dPick').onchange = e => { const v = e.target.value; goDay(c => !v ? c : v > today() ? today() : v); };
+// Phones open their calendar when the field is tapped; a computer needs to be asked.
+$('#dPick').onclick = e => {
+  if (matchMedia('(pointer: fine)').matches) try { e.target.showPicker(); } catch (err) { /* the field can be typed in */ }
+};
 
 document.addEventListener('click', e => {
   const el = e.target.closest('#tab-day [data-key]');
