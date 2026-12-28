@@ -16,12 +16,20 @@
   :root {
     --navy: #1b2a4a; --navy-2: #2c4170; --gold: #c9a54c; --ink: #1d2433; --muted: #6a7385;
     --line: #e4e7ee; --bg: #ffffff; --soft: #f6f7fa; --off: #c3c8d2;
+    /* fills keep their own names, since the dark version needs light text but not light fills */
+    --head: #1b2a4a; --fill: #1b2a4a; --card: #ffffff; --rest: #dfe3ec; --err: #a2382b; --foot: rgba(255,255,255,.96);
+    color-scheme: light dark;
     --arabic: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", "Scheherazade New", serif;
   }
+  @media (prefers-color-scheme: dark) { :root {
+    --navy: #cfdaf0; --navy-2: #aebfe2; --ink: #e6eaf2; --muted: #9ba6ba;
+    --line: #2b3549; --bg: #0f141e; --soft: #202a3d; --off: #5a667f;
+    --fill: #4a6cb3; --card: #171f2e; --rest: #2f3a50; --err: #f0998c; --foot: rgba(15,20,30,.96);
+  } }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
     font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
-  header { position: sticky; top: 0; z-index: 5; background: var(--navy); color: #fff;
+  header { position: sticky; top: 0; z-index: 5; background: var(--head); color: #fff;
     padding: calc(12px + env(safe-area-inset-top)) 16px 0; }
   .title { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
   .title h1 { font-size: 19px; margin: 0; font-weight: 600; letter-spacing: .2px; }
@@ -46,7 +54,7 @@
   .datebar .car { color: var(--muted); font-size: 11px; font-weight: 400; margin-left: 6px; }
   #tab-day .card { transition: opacity .15s; }
   #tab-day.busy .card { opacity: .5; }
-  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px;
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
     margin-bottom: 10px; overflow: hidden; }
   .card h2 { font-size: 12.5px; text-transform: uppercase; letter-spacing: .7px; color: var(--navy-2);
     margin: 0; padding: 12px 14px 4px; font-weight: 700; }
@@ -55,14 +63,14 @@
   .grid td { text-align: center; padding: 3px 0; border-top: 1px solid var(--line); }
   .grid td:first-child { text-align: left; padding-left: 14px; font-weight: 500; }
   .box { width: 40px; height: 40px; border-radius: 10px; border: 2px solid var(--off);
-    background: #fff; display: inline-flex; align-items: center; justify-content: center;
+    background: var(--card); display: inline-flex; align-items: center; justify-content: center;
     font-size: 22px; color: #fff; flex: none; }
-  .box.on { background: var(--navy); border-color: var(--navy); }
+  .box.on { background: var(--fill); border-color: var(--fill); }
   .box.on::after { content: "✓"; }
   .row { display: flex; align-items: center; gap: 12px; padding: 10px 14px; width: 100%;
     background: none; border: 0; border-top: 1px solid var(--line); text-align: left; font: inherit;
     color: inherit; }
-  .card h2 + .row { border-top: 0; }
+  .card h2 + .row, .card > .row:first-child { border-top: 0; }
   .row .lbl { flex: 1; }
   .box.part { border-color: var(--navy); }
   .box.part::after { content: ""; width: 16px; height: 3px; border-radius: 2px; background: var(--navy); }
@@ -80,6 +88,8 @@
   .subs .box { width: 34px; height: 34px; border-radius: 9px; font-size: 19px; }
   .row .lbl small, .exp .lbl small { display: block; color: var(--muted); font-size: 13px; }
   .reminder { padding: 2px 14px 14px; }
+  .sunnah { margin: 2px 14px 12px; font-size: 14px; color: var(--muted); }
+  .sunnah b { color: var(--navy-2); margin-right: 4px; }
   .ar { font-family: var(--arabic); direction: rtl; text-align: right; }
   .adhkar { list-style: none; margin: 6px 0 0; padding: 0; font-family: var(--arabic);
     direction: rtl; font-size: 21px; line-height: 1.75; color: var(--ink); }
@@ -110,32 +120,32 @@
     padding: 6px 0; font-weight: 500; }
   .qsetup input { width: 110px; text-align: right; }
   .btns { display: flex; gap: 8px; margin-top: 10px; }
-  .btn { flex: 1; padding: 11px; border-radius: 10px; border: 0; background: var(--navy); color: #fff;
+  .btn { flex: 1; padding: 11px; border-radius: 10px; border: 0; background: var(--fill); color: #fff;
     font: inherit; font-weight: 600; }
   .btn.ghost { background: var(--soft); color: var(--navy); }
   .link { background: none; border: 0; color: var(--navy-2); font: inherit; font-size: 14px;
     text-decoration: underline; padding: 10px 14px 12px; }
   input[type=number], input[type=password], textarea { font: inherit; border: 1px solid var(--line);
-    border-radius: 8px; padding: 8px 10px; background: #fff; color: inherit; }
+    border-radius: 8px; padding: 8px 10px; background: var(--card); color: inherit; }
   textarea { width: 100%; min-height: 84px; resize: vertical; }
   .pad { padding: 4px 14px 14px; }
   .status { position: fixed; left: 0; right: 0; bottom: 0; text-align: center; font-size: 13px;
-    padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); background: rgba(255,255,255,.96);
+    padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); background: var(--foot);
     border-top: 1px solid var(--line); color: var(--muted); }
-  .status.err { color: #a2382b; }
+  .status.err { color: var(--err); }
   /* history: one bar per maʿmūl, for a month */
   .mbar { margin: 10px 12px 2px; }
   .key { display: flex; gap: 16px; font-size: 13px; color: var(--muted); padding: 8px 14px 0; }
-  .key i { display: inline-block; width: 12px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--navy); }
-  .key i.n { background: #dfe3ec; }
+  .key i { display: inline-block; width: 12px; height: 10px; border-radius: 3px; margin-right: 6px; background: var(--fill); }
+  .key i.n { background: var(--rest); }
   .bars { padding: 4px 14px 12px; }
   .bars .g { font-size: 12.5px; color: var(--muted); font-weight: 600; margin: 12px 0 2px; }
   .b { padding: 7px 0; }
   .b .t { display: flex; justify-content: space-between; gap: 10px; margin-bottom: 5px; }
   .b .t span:last-child { color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
   .b .t b { color: var(--ink); font-weight: 600; }
-  .m { height: 10px; border-radius: 4px; background: #dfe3ec; overflow: hidden; }
-  .m i { display: block; height: 100%; background: var(--navy); border-radius: 0 4px 4px 0; }
+  .m { height: 10px; border-radius: 4px; background: var(--rest); overflow: hidden; }
+  .m i { display: block; height: 100%; background: var(--fill); border-radius: 0 4px 4px 0; }
   .rep { border-top: 1px solid var(--line); }
   .rep:first-child { border-top: 0; }
   .rep summary { padding: 12px 14px; font-weight: 600; color: var(--navy); cursor: pointer; }
@@ -148,7 +158,7 @@
   .lockform input { width: 100%; font-size: 22px; text-align: center; letter-spacing: 8px; margin: 10px 0; }
   .lockform .btn { width: 100%; }
   .lockform p { margin: 8px 0 0; color: var(--muted); font-size: 14px; }
-  .lockform .bad, .qsetup .bad { color: #a2382b; }
+  .lockform .bad, .qsetup .bad { color: var(--err); }
   .empty { color: var(--muted); padding: 14px; }
   .fatal { padding: 40px 20px; text-align: center; color: var(--muted); }
   .demo { background: var(--gold); color: #2a210a; font-size: 12px; text-align: center; padding: 4px; }
@@ -156,7 +166,7 @@
   .mubarak { position: fixed; inset: 0; z-index: 20; display: flex; align-items: center; justify-content: center;
     padding: 24px; background: rgba(8,12,28,.9); overflow: hidden; animation: mFade .3s ease-out; }
   .mubarak .mcard { position: relative; z-index: 1; width: 100%; max-width: 320px; padding: 26px 22px 24px;
-    text-align: center; color: #fff; background: var(--navy); border: 2px solid var(--gold); border-radius: 18px;
+    text-align: center; color: #fff; background: var(--head); border: 2px solid var(--gold); border-radius: 18px;
     animation: mPop .5s cubic-bezier(.2,1.3,.4,1); }
   .mubarak .mar { font-family: var(--arabic); font-size: 50px; line-height: 1.5; color: var(--gold); }
   .mubarak .men { font-size: 20px; font-weight: 600; margin-bottom: 8px; }
@@ -224,11 +234,6 @@
     </div>
 
     <div class="card">
-      <h2>Sunnah</h2>
-      <div class="reminder">Incorporate a new Sunnah or duʿāʾ regularly.</div>
-    </div>
-
-    <div class="card">
       <h2>Dhikr</h2>
       <div class="prow">
         <button class="exp" id="tasExp" aria-expanded="false" aria-controls="tasList"><span class="lbl">Seven tasbīḥāt
@@ -249,21 +254,15 @@
     </div>
 
     <div class="card">
-      <h2>Tilāwa</h2>
-      <button class="row" data-key="Tilawa"><span class="lbl">Completed today's recitation</span><span class="box"></span></button>
-    </div>
-
-    <div class="card">
-      <h2>Nawāfil</h2>
-      <button class="row" data-key="Nawafil"><span class="lbl" id="nafLbl">Ṣalāt al-tawba &amp; shukr
-        <small>2–4 rakʿāt before sleeping</small></span><span class="box"></span></button>
-    </div>
-
-    <div class="card">
-      <h2>Night</h2>
+      <button class="row" data-key="Tilawa"><span class="lbl">Tilāwa
+        <small>Completed today's recitation</small></span><span class="box"></span></button>
+      <button class="row" data-key="Nawafil"><span class="lbl">Nawāfil
+        <small id="nafText">Ṣalāt al-tawba &amp; shukr, 2–4 rakʿāt before sleeping</small></span><span class="box"></span></button>
       <button class="row" data-key="Munajat"><span class="lbl">Munājāt in bed
         <small>Speaking to Allah in the heart</small></span><span class="box"></span></button>
     </div>
+
+    <p class="sunnah"><b>Sunnah</b> Incorporate a new Sunnah or duʿāʾ regularly.</p>
 
     <div class="card">
       <h2>Notes</h2>
@@ -288,11 +287,11 @@
 
   <!-- ===== HISTORY ===== -->
   <section id="tab-hist" hidden>
-    <div class="card" id="hdCard">
-      <button class="qhead" data-fold="hdCard" aria-expanded="false">
+    <div class="card qopen" id="hdCard">
+      <button class="qhead" data-fold="hdCard" aria-expanded="true">
         <span class="t">Daily</span><span class="left" id="hdSum"></span><span class="chev">▼</span>
       </button>
-      <div class="qbody" id="hdBody" hidden>
+      <div class="qbody" id="hdBody">
         <div id="hBars" hidden>
           <div class="datebar mbar">
             <button id="hPrev" aria-label="Previous month">‹</button>
@@ -1127,7 +1126,7 @@ function setMurid(m) {
   $('#who').textContent = murid.name;
   $('#qadaCard').hidden = !murid.qada;
   // Tawba & shukr is everyone's; the Sheet's text adds a murid's extras (e.g. "Tahajjud").
-  if (murid.nawafil && !murid.nawafil.includes(';')) $('#nafLbl').firstChild.textContent = 'Ṣalāt al-tawba & shukr + ' + murid.nawafil + ' ';
+  if (murid.nawafil && !murid.nawafil.includes(';')) $('#nafText').textContent = 'Ṣalāt al-tawba & shukr (2–4 rakʿāt before sleeping) + ' + murid.nawafil;
   if (murid.salahFold) {
     $('#salahCard').classList.add('fold');
     $('#sTitle').hidden = true; $('#sToggle').hidden = false; setSOpen(false);
