@@ -19,7 +19,7 @@
     /* fills keep their own names, since the dark version needs light text but not light fills */
     --pastbg: #fbf4df; --head: #1b2a4a; --fill: #1b2a4a; --card: #ffffff; --rest: #dfe3ec; --err: #a2382b; --foot: rgba(255,255,255,.96);
     /* calendar: completed, today's remainder, not completed, unfilled box */
-    --done: #1b2a4a; --track: #dde2eb; --miss: #c62828; --empty: #e6eaf2;
+    --done: #1b2a4a; --track: #dde2eb; --miss: #c62828; --empty: #e6eaf2; --note: #8d96a8;
     color-scheme: light dark;
     --arabic: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", "Scheherazade New", serif;
   }
@@ -27,7 +27,7 @@
     --pastbg: #3a3118; --navy: #cfdaf0; --navy-2: #aebfe2; --ink: #e6eaf2; --muted: #9ba6ba;
     --line: #2b3549; --bg: #0f141e; --soft: #202a3d; --off: #5a667f;
     --fill: #4a6cb3; --card: #171f2e; --rest: #2f3a50; --err: #f0998c; --foot: rgba(15,20,30,.96);
-    --done: #cddcfb; --track: #35415a; --miss: #d13438; --empty: #2a3650;
+    --done: #cddcfb; --track: #35415a; --miss: #d13438; --empty: #2a3650; --note: #737f97;
   } }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
@@ -166,6 +166,7 @@
   .hcal button:disabled { opacity: .4; cursor: default; }
   .hcal button.sel { outline: 2px solid var(--gold); outline-offset: 1px; }
   .hcal svg { display: block; width: 100%; }
+  .hkey .dot { width: 10px; height: 10px; border-radius: 50%; margin: 0 5px 0 1px; background: var(--note); vertical-align: -1px; }
   .hcal .n { display: block; font-size: 11.5px; line-height: 15px; color: var(--ink); }
   .hpick { margin-top: 10px; padding: 10px 12px; background: var(--soft); border-radius: 8px; font-size: 14px; }
   .hpick b { color: var(--navy); }
@@ -478,7 +479,7 @@ const demoApi = {
   getReplies: p => { demoApi.checkPin(p); return [{ Month: '2026-11', 'Replied on': '2026-12-02',
     Consistency: '', States: 'An example of a monthly report.', Study: '', Majalis: '', Questions: 'An example question?',
     Reply: 'The shaykh\'s reply appears here.\n\nThis one is only an example.' }]; },
-  getHistory: p => demoApi.checkPin(p) && (demoStore.get('idx') || []).sort().reverse().map(d => demoStore.get('d:' + d))
+  getHistory: p => demoApi.checkPin(p) && (demoStore.get('idx') || []).sort().reverse().map(d => demoStore.get('d:' + d)).map(r => ({ ...r, Note: !!r.Notes }))
 };
 
 /* ---------- state ---------- */
@@ -1106,14 +1107,15 @@ function heatParts() {
   return { salah: all.filter(isSalah), rest: all.filter(k => !isSalah(k)) };
 }
 const ticked = (r, keys) => keys.filter(k => r[k] === true).length;
-function heatCell(entered, sDone, sOf, n, of, open) {   // sOf is 0 when there is no border; open: the day isn't over
+function heatCell(entered, sDone, sOf, n, of, open, note) {   // sOf is 0 when there is no border; open: the day isn't over
   if (!entered) return '<svg viewBox="0 0 42 42" aria-hidden="true">' + edge('stroke="var(--line)" stroke-width="1.2"') + '</svg>';
   const [at, size, round] = sOf ? [6, 30, 4.5] : [1.5, 39, 7.5], top = at + size * (1 - n / of);
   const box = color => '<rect x="' + at + '" y="' + at + '" width="' + size + '" height="' + size + '" rx="' + round + '" fill="var(--' + color + ')"/>';
   return '<svg viewBox="0 0 42 42" aria-hidden="true">' +
     (sOf ? edge('stroke="var(--' + (open ? 'track' : 'miss') + ')" stroke-width="3.2"') : '') +
     (sDone ? edge('stroke="var(--done)" stroke-width="3.4" pathLength="100" stroke-dasharray="' + (100 * sDone / sOf) + ' 200"') : '') +
-    box('empty') + (n ? '<svg y="' + top + '" width="42" height="' + (42 - top) + '" viewBox="0 ' + top + ' 42 ' + (42 - top) + '">' + box('done') + '</svg>' : '') + '</svg>';
+    box('empty') + (n ? '<svg y="' + top + '" width="42" height="' + (42 - top) + '" viewBox="0 ' + top + ' 42 ' + (42 - top) + '">' + box('done') + '</svg>' : '') +
+    (note ? '<circle cx="11.5" cy="30.5" r="3.4" fill="var(--note)"/>' : '') + '</svg>';
 }
 function renderHeat() {
   const box = $('#heat');
@@ -1123,7 +1125,7 @@ function renderHeat() {
   const first = histFrom.slice(0, 7), last = today().slice(0, 7);
   let html = '<div class="hkey">' + heatCell(true, S && S - 3, S, R - 1, R) + '<div>' +
     (S ? '<p><b>Border:</b> ṣalāh (on time and sunan)<br><i style="margin-left:0;background:var(--done)"></i> Completed &nbsp;<i style="background:var(--miss)"></i> Not completed</p>' : '') +
-    '<p>' + (S ? '<b>Inside:</b> dhikr' : 'Dhikr') + ', tilāwa, nawāfil, munājāt</p></div></div>';
+    '<p>' + (S ? '<b>Inside:</b> dhikr' : 'Dhikr') + ', tilāwa, nawāfil, munājāt</p><p><i class="dot"></i>Note saved</p></div></div>';
   let m = last;
   for (let shown = 0; shown < heatMonths && m >= first; shown++, m = addMonths(m, -1)) {
     let cells = '<span></span>'.repeat(new Date(m + '-01T12:00:00').getDay()), full = 0;
@@ -1131,7 +1133,7 @@ function renderHeat() {
       const r = by[d], s = r ? ticked(r, salah) : 0, n = r ? ticked(r, rest) : 0;
       if (r && s === S && n === R) full++;
       cells += '<button data-hday="' + d + '"' + (d > today() || d < histFrom ? ' disabled' : '') + (d === heatPick ? ' class="sel"' : '') +
-        ' aria-label="' + heatDate(d) + ': ' + heatCount(r, s, S, n, R) + '">' + '<span class="n">' + +d.slice(8) + '</span>' + heatCell(!!r, s, S, n, R, d === today()) + '</button>';
+        ' aria-label="' + heatDate(d) + ': ' + heatCount(r, s, S, n, R) + (r && r.Note ? ' · Note saved' : '') + '">' + '<span class="n">' + +d.slice(8) + '</span>' + heatCell(!!r, s, S, n, R, d === today(), r && r.Note) + '</button>';
     }
     html += '<div class="hmt"><span>' + new Date(m + '-15T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) +
       '</span><small>' + full + (full === 1 ? ' complete day' : ' complete days') + '</small></div><div class="hwk" aria-hidden="true">' +
