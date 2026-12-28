@@ -17,12 +17,12 @@
     --navy: #1b2a4a; --navy-2: #2c4170; --gold: #c9a54c; --ink: #1d2433; --muted: #6a7385;
     --line: #e4e7ee; --bg: #ffffff; --soft: #f6f7fa; --off: #c3c8d2;
     /* fills keep their own names, since the dark version needs light text but not light fills */
-    --head: #1b2a4a; --fill: #1b2a4a; --card: #ffffff; --rest: #dfe3ec; --err: #a2382b; --foot: rgba(255,255,255,.96);
+    --pastbg: #fbf4df; --head: #1b2a4a; --fill: #1b2a4a; --card: #ffffff; --rest: #dfe3ec; --err: #a2382b; --foot: rgba(255,255,255,.96);
     color-scheme: light dark;
     --arabic: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", "Scheherazade New", serif;
   }
   @media (prefers-color-scheme: dark) { :root {
-    --navy: #cfdaf0; --navy-2: #aebfe2; --ink: #e6eaf2; --muted: #9ba6ba;
+    --pastbg: #3a3118; --navy: #cfdaf0; --navy-2: #aebfe2; --ink: #e6eaf2; --muted: #9ba6ba;
     --line: #2b3549; --bg: #0f141e; --soft: #202a3d; --off: #5a667f;
     --fill: #4a6cb3; --card: #171f2e; --rest: #2f3a50; --err: #f0998c; --foot: rgba(15,20,30,.96);
   } }
@@ -52,6 +52,9 @@
   .datebar .pick input { position: absolute; inset: 0; width: 100%; height: 100%; min-width: 0; margin: 0;
     padding: 0; border: 0; opacity: 0; font-size: 16px; cursor: pointer; -webkit-appearance: none; appearance: none; }
   .datebar .car { color: var(--muted); font-size: 11px; font-weight: 400; margin-left: 6px; }
+  #dToday { display: none; }
+  .past { flex-wrap: wrap; background: var(--pastbg); box-shadow: inset 0 0 0 1px var(--gold); }
+  .past #dToday { display: block; width: 100%; height: 40px; font: inherit; font-size: 14px; font-weight: 600; text-decoration: underline; }
   #tab-day .card { transition: opacity .15s; }
   #tab-day.busy .card { opacity: .5; }
   .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px;
@@ -197,6 +200,7 @@
       <div class="d pick"><div id="dLabel"></div>
         <input type="date" id="dPick" aria-label="Choose a date"></div>
       <button id="dNext" aria-label="Next day">›</button>
+      <button id="dToday">Back to today</button>
     </div>
 
     <div class="card" id="salahCard">
@@ -758,10 +762,23 @@ function renderSubs() {
   });
 }
 
+const needed = () => (murid.salahFold ? [] : PRAYERS.flatMap(p => partsOf(p).filter(x => x !== 'Jamaa').map(x => p + ' ' + x)))
+  .concat(['Tasbihat', 'Tilawa', 'Nawafil', 'Munajat'], murid.zikr ? ['Zikr'] : []);
+function leftText() {
+  if (!murid || !known(curDate)) return '';
+  const n = needed().filter(k => day[k] !== true).length;
+  return n ? ' · ' + n + ' left' : ' · all done';
+}
+function agoText() {
+  const n = Math.round((new Date(today() + 'T12:00:00') - new Date(curDate + 'T12:00:00')) / 864e5);
+  return n === 1 ? 'Yesterday' : n < 15 ? n + ' days ago' : curDate.slice(0, 4);
+}
+$('#dToday').onclick = () => goDay(today());
 function renderDate() {
   const d = new Date(curDate + 'T12:00:00');
   $('#dLabel').innerHTML = d.toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' }) +
-    '<span class="car" aria-hidden="true">▼</span><small>' + (curDate === today() ? 'Today' : d.getFullYear()) + '</small>';
+    '<span class="car" aria-hidden="true">▼</span><small>' + (curDate === today() ? 'Today' + leftText() : agoText()) + '</small>';
+  $('.datebar').classList.toggle('past', curDate < today());
   $('#dNext').disabled = curDate >= today();
   $('#dPick').max = today(); $('#dPick').value = curDate;
 }
