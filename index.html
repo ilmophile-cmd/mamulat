@@ -11,7 +11,7 @@
 <link rel="apple-touch-icon" sizes="180x180" href="https://ilmophile-cmd.github.io/mamulat/apple-touch-icon.png">
 <link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet" crossorigin>
 <style>
   :root {
     --navy: #1b2a4a; --navy-2: #2c4170; --gold: #c9a54c; --ink: #1d2433; --muted: #6a7385;
@@ -78,12 +78,13 @@
   .subs .row { padding: 7px 14px 7px 12px; }
   .subs .row:first-child { border-top: 0; }
   .subs .box { width: 34px; height: 34px; border-radius: 9px; font-size: 19px; }
-  .row .lbl small { display: block; color: var(--muted); font-size: 13px; }
+  .row .lbl small, .exp .lbl small { display: block; color: var(--muted); font-size: 13px; }
   .reminder { padding: 2px 14px 14px; }
   .ar { font-family: var(--arabic); direction: rtl; text-align: right; }
   .adhkar { list-style: none; margin: 6px 0 0; padding: 0; font-family: var(--arabic);
     direction: rtl; font-size: 21px; line-height: 1.75; color: var(--ink); }
   .adhkar li { display: block; }
+  .prow + .adhkar { margin: 0; padding: 2px 14px 12px; }
   /* qaḍāʾ */
   .qhead { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px 14px;
     background: none; border: 0; font: inherit; color: inherit; text-align: left; }
@@ -229,16 +230,20 @@
 
     <div class="card">
       <h2>Dhikr</h2>
-      <button class="row" data-key="Tasbihat"><span class="lbl">Seven tasbīḥāt, at least 100 each
-        <ul class="adhkar">
-          <li>سُبْحَانَ اللهِ</li>
-          <li>اَلْحَمْدُ لِلّٰهِ</li>
-          <li>لَا إِلٰهَ إِلَّا اللهُ</li>
-          <li>اَللهُ أَكْبَرُ</li>
-          <li>لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ</li>
-          <li>أَسْتَغْفِرُ اللهَ</li>
-          <li>اَللّٰهُمَّ صَلِّ عَلٰى مُحَمَّدٍ</li>
-        </ul></span><span class="box"></span></button>
+      <div class="prow">
+        <button class="exp" id="tasExp" aria-expanded="false" aria-controls="tasList"><span class="lbl">Seven tasbīḥāt
+          <small>At least 100 each</small></span><span class="chev">▼</span></button>
+        <button class="box" data-key="Tasbihat" aria-label="Seven tasbīḥāt"></button>
+      </div>
+      <ul class="adhkar" id="tasList" lang="ar" hidden>
+        <li>سُبْحَانَ اللهِ</li>
+        <li>اَلْحَمْدُ لِلّٰهِ</li>
+        <li>لَا إِلٰهَ إِلَّا اللهُ</li>
+        <li>اَللهُ أَكْبَرُ</li>
+        <li>لَا حَوْلَ وَلَا قُوَّةَ إِلَّا بِاللهِ</li>
+        <li>أَسْتَغْفِرُ اللهَ</li>
+        <li>اَللّٰهُمَّ صَلِّ عَلٰى مُحَمَّدٍ</li>
+      </ul>
       <button class="row" data-key="Zikr" id="zikrRow"><span class="lbl">Assigned zikr
         <small id="zikrText"></small></span><span class="box"></span></button>
     </div>
@@ -374,20 +379,23 @@ function call(fn, ...args) {
       try { res(JSON.parse(JSON.stringify(demoApi[fn](...args) ?? null))); } catch (e) { rej(e); }
     });
   }
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 30000);
   return fetch(API_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // no CORS preflight
     body: JSON.stringify({ fn, token: TOKEN, args }),
     credentials: 'omit',
-    keepalive: fn.startsWith('save')
+    keepalive: fn.startsWith('save'),
+    signal: stop.signal
   }).then(r => {
-    if (!r.ok) throw new Error('No connection (' + r.status + ')');
+    if (!r.ok) throw new Error();
     return r.json();
-  }).then(j => {
+  }).catch(() => { throw offline(); }).then(j => {
     if (!j.ok) throw new Error(j.error);
     return j.result;
-  }, e => { throw new Error(e && e.message && e.message !== 'Failed to fetch' ? e.message : 'No connection. Check your internet.'); });
+  }).finally(() => clearTimeout(timer));
 }
+const offline = () => Object.assign(new Error('No connection. Check your internet.'), { offline: true });
 const demoMem = {};
 const demoStore = {
   get(k) { try { return JSON.parse(localStorage.getItem('mm:' + k)); } catch (e) { return demoMem[k] || null; } },
@@ -414,6 +422,18 @@ const demoApi = {
   saveDay: (d, data) => { demoStore.set('d:' + d, Object.assign({}, data, { Date: d }));
     const idx = demoStore.get('idx') || []; if (!idx.includes(d)) idx.push(d); demoStore.set('idx', idx);
     return { ok: true }; },
+  getStart: from => {
+    const out = demoApi.getInit(), q = demoStore.get('qada') || {};
+    const rows = (demoStore.get('idx') || []).map(x => demoStore.get('d:' + x));
+    out.days = rows.filter(r => r.Date >= from);
+    out.qadaTotal = {};
+    QADA.forEach(p => out.qadaTotal[p] = rows.reduce((n, r) => n + (q.date && r.Date >= q.date ? Number(r['Qada ' + p]) || 0 : 0), 0));
+    return out;
+  },
+  saveChanges: (d, ch) => {
+    demoApi.saveDay(d, Object.assign({}, demoStore.get('d:' + d), ch));
+    return { ok: true, day: demoStore.get('d:' + d) };
+  },
   saveQadaStart: (d, counts) => { demoStore.set('qada', { date: d, counts }); return { ok: true }; },
   checkPin: p => {
     const want = demoStore.get('pin');
@@ -453,29 +473,125 @@ function blankDay() {
 /* ---------- status + autosave ---------- */
 function status(msg, err) { const s = $('#status'); s.textContent = msg; s.classList.toggle('err', !!err); }
 function errMsg(e) { return (e && e.message) || String(e); }
-let saveTimer = null, pending = null;
+let saveTimer = null, pending = null;   // pending: the monthly report has unsaved text
 function schedule(kind) {
   if (loading) return;
   status('Saving…');
   clearTimeout(saveTimer);
-  pending = kind;
+  if (kind === 'day') noteChanges(); else pending = kind;
   saveTimer = setTimeout(flush, 700);
 }
 function flush() {
-  clearTimeout(saveTimer);
+  clearTimeout(saveTimer); saveTimer = null;
+  sync();
   if (!pending) return Promise.resolve();
-  const kind = pending; pending = null;
-  const date = curDate;
-  const p = kind === 'day' ? call('saveDay', curDate, day) : call('saveMonth', curMonth, month, pin);
-  return p.then(() => status('Saved ✓'))
-          .catch(e => {
-            // He has already moved to another day: never write this day's ticks there.
-            if (kind === 'day' && date !== curDate) return status('Your last change to ' + date + ' was not saved.', true);
-            status('Not saved: ' + errMsg(e) + '. Tap to retry.', true); pending = kind;
-          });
+  pending = null;
+  return call('saveMonth', curMonth, month, pin).then(() => status('Saved ✓'))
+    .catch(e => { status('Not saved: ' + errMsg(e) + ' Tap to retry.', true); pending = 'month'; });
 }
-$('#status').addEventListener('click', () => { if (loadFailed && curTab === 'day') loadDay(); else if (pending) flush(); });
-window.addEventListener('pagehide', () => { if (pending) flush(); });
+$('#status').addEventListener('click', () => {
+  if (pending) flush();
+  else if (loadFailed && curTab === 'day') loadDay();
+  else if (unsent()) sync();
+});
+window.addEventListener('pagehide', flush);
+
+/* ---------- what this phone keeps ----------
+   store: the murid's settings and his days as the Sheet last gave them, so the page opens at once
+   and without internet. queue: items changed here and not yet confirmed as saved, by day. A change
+   is written to the queue the moment it is made and leaves it only when the Sheet has it. Month
+   and History are never kept on the phone. */
+const WINDOW = 14;   // days loaded together
+const KEEP = 'mm-store:' + (DEMO ? 'demo' : TOKEN), QUEUE = 'mm-queue:' + (DEMO ? 'demo' : TOKEN);
+const mem = {};      // for a browser that refuses storage
+const readKey = k => { try { return JSON.parse(localStorage.getItem(k)) || mem[k] || null; } catch (e) { return mem[k] || null; } };
+function writeKey(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); delete mem[k]; } catch (e) { mem[k] = JSON.parse(JSON.stringify(v)); }
+}
+let store = { murid: null, from: '', days: {}, total: {} };
+const queue = () => readKey(QUEUE) || {};
+const unsent = () => Object.keys(queue()).length > 0;
+const known = d => !!store.from && (d >= store.from || d in store.days);
+const counted = (d, r, p) => murid.qadaStartDate && d >= murid.qadaStartDate && r ? num(r['Qada ' + p]) : 0;
+
+function keepStore() {
+  const q = queue(), days = {};
+  Object.keys(store.days).forEach(d => { if (d >= store.from || q[d]) days[d] = store.days[d]; });
+  writeKey(KEEP, { murid: store.murid, from: store.from, days, total: store.total });
+}
+// The day as he should see it: what the Sheet has, with his unsent changes on top.
+const dayNow = d => Object.assign(blankDay(), store.days[d] || {}, queue()[d] || {});
+function qadaOthers(d) {
+  const q = queue(), out = {};
+  QADA.forEach(p => {
+    out[p] = num(store.total[p]) - counted(d, store.days[d], p);
+    Object.keys(q).forEach(x => { if (x !== d) out[p] += counted(x, dayNow(x), p) - counted(x, store.days[x], p); });
+  });
+  return out;
+}
+function noteChanges() {
+  const now = dayNow(curDate), q = queue();
+  Object.keys(blankDay()).forEach(k => { if (day[k] !== now[k]) (q[curDate] = q[curDate] || {})[k] = day[k]; });
+  writeKey(QUEUE, q);
+}
+
+let syncing = null, syncAgain = false, saves = 0;
+/* Sends what is in the queue, day by day. */
+function sync() {
+  if (syncing) { syncAgain = true; return syncing; }
+  if (!murid || !unsent()) return Promise.resolve();
+  const run = async () => {
+    let bad = null;
+    for (const d of Object.keys(queue()).sort()) {
+      const sent = queue()[d];
+      if (!sent) continue;
+      try {
+        const r = await call('saveChanges', d, sent);
+        saves++;
+        QADA.forEach(p => store.total[p] = num(store.total[p]) + counted(d, r.day, p) - counted(d, store.days[d], p));
+        store.days[d] = r.day;
+        const q = queue(), left = q[d] || {};
+        Object.keys(sent).forEach(k => { if (left[k] === sent[k]) delete left[k]; });   // changed again meanwhile: stays
+        if (Object.keys(left).length) q[d] = left; else delete q[d];
+        writeKey(QUEUE, q); keepStore();
+      } catch (e) { bad = e; if (e.offline) break; }
+    }
+    return bad;
+  };
+  syncing = run().then(bad => {
+    syncing = null;
+    if (curTab === 'day' && !loading) showDay();
+    if (bad && curTab === 'day') sayUnsent(bad);
+    if (syncAgain) { syncAgain = false; if (!bad) return sync(); }
+  });
+  return syncing;
+}
+function sayUnsent(e) {
+  if (e && !e.offline) status('Kept on this phone, not sent yet: ' + errMsg(e) + '. Tap to retry.', true);
+  else status('No connection. Kept on this phone; it will be sent later.');
+}
+
+/* Brings the settings and the last two weeks from the Sheet. */
+let lastRefresh = 0;
+function refresh() {
+  const before = saves, from = addDays(today(), 1 - WINDOW);
+  return call('getStart', from).then(r => {
+    // A save went through while this was on its way, so it may be out of date: ask again.
+    if (syncing || before !== saves) return Promise.resolve(syncing).then(refresh);
+    const old = {};
+    Object.keys(store.days).forEach(d => { if (d < from && known(d)) old[d] = store.days[d]; });
+    store = { murid: r.murid, from, days: old, total: r.qadaTotal };
+    r.days.forEach(x => store.days[x.Date] = x);
+    keepStore(); lastRefresh = Date.now();
+    if (setMurid(r.murid) && curTab === 'day' && known(curDate)) showDay();
+  });
+}
+const quietRefresh = () => sync().then(refresh).catch(e => {
+  if (e.offline) { if (curTab === 'day' && !loading) status(unsent() ? 'No connection. Kept on this phone; it will be sent later.' : 'No connection. Showing what this phone has.'); }
+  else if (/not recognised/.test(errMsg(e))) fatal(e);
+});
+window.addEventListener('online', () => { if (murid) quietRefresh(); else if ($('.fatal')) location.reload(); });
+setInterval(() => { if (!document.hidden && unsent() && !syncing) sync(); }, 30000);
 
 /* ---------- daily ---------- */
 function buildSalah() {
@@ -545,19 +661,24 @@ $('#qCancel').onclick = () => { $('#qSetup').hidden = true; renderQada(); };
 $('#qSave').onclick = () => {
   // What he types is "left right now"; the starting count adds back what's logged
   // since then, so those entries are not subtracted twice.
-  const d = today(), sameDay = curDate === d;
+  const d = today();
   const counts = {};
   QADA.forEach(p => counts[p] = Math.max(0, Math.floor(num($('[data-qi="' + p + '"]').value))));
   status('Saving…');
-  flush().then(() => call('getDay', d)).then(r => {
+  sync().then(() => { if (unsent()) throw offline(); return call('getDay', d); }).then(r => {
     const t = (r && r.day) || {};
     QADA.forEach(p => counts[p] +=num(t['Qada ' + p]));
     return call('saveQadaStart', d, counts);
   }).then(() => {
     murid.qadaStart = counts; murid.qadaStartDate = d;
     $('#qSetup').hidden = true;
-    return sameDay ? loadDay() : (curDate = d, loadDay());
+    curDate = d;
+    return refresh();
   }).catch(e => status('Not saved: ' + errMsg(e), true));
+};
+$('#tasExp').onclick = () => {
+  const l = $('#tasList'); l.hidden = !l.hidden;
+  $('#tasExp').setAttribute('aria-expanded', !l.hidden);
 };
 $('#qRows').addEventListener('click', e => {
   const b = e.target.closest('[data-q]'); if (!b) return;
@@ -653,39 +774,43 @@ function renderDay() {
     box.classList.toggle('on', on);
     el.setAttribute('aria-pressed', on);
   });
-  $('#notes').value = day.Notes || '';
+  if ($('#notes').value !== String(day.Notes || '')) $('#notes').value = day.Notes || '';
   renderSubs();
   renderSalahFold();
   renderQada();
 }
 
-let loadSeq = 0, loadFailed = false, nav = Promise.resolve();
+let loadSeq = 0, loadFailed = false;
+function showDay() {
+  day = dayNow(curDate); qadaOther = qadaOthers(curDate);
+  renderDay(); loading = false; loadFailed = false; $('#tab-day').classList.remove('busy');
+  if (queue()[curDate]) { if (syncing || saveTimer) status('Saving…'); else sayUnsent(); }
+  else status(store.days[curDate] ? 'Saved ✓' : 'Nothing entered yet for this day');
+}
+/* Opens curDate: at once if this phone has it, otherwise from the Sheet. Older days are always
+   asked for again, since only the last two weeks are refreshed together. */
 function loadDay() {
-  // Only the latest request counts, so a slow answer can't show one day's ticks under another date.
-  const seq = ++loadSeq;
-  loading = true; loadFailed = false; renderDate(); $('#tab-day').classList.add('busy'); status('Loading…');
-  return call('getDay', curDate).then(r => {
-    if (seq !== loadSeq) return;
-    day = Object.assign(blankDay(), (r && r.day) || {});
-    qadaOther = (r && r.qadaOther) || {};
-    renderDay(); loading = false; $('#tab-day').classList.remove('busy');
-    status(r && r.day ? 'Saved ✓' : 'Nothing entered yet for this day');
+  const seq = ++loadSeq, d = curDate, before = saves;   // only the latest request counts
+  loadFailed = false;
+  if (known(d)) { showDay(); if (d >= store.from) return Promise.resolve(); }
+  else { loading = true; renderDate(); $('#tab-day').classList.add('busy'); status('Loading…'); }
+  return call('getDay', d).then(r => {
+    if (known(d) && (syncing || before !== saves)) return;   // a save has already brought it up to date
+    if (!syncing && before === saves) QADA.forEach(p => store.total[p] = num(r.qadaOther[p]) + counted(d, r.day, p));
+    store.days[d] = r.day;
+    if (seq === loadSeq && curTab === 'day') showDay();
   }).catch(e => {
-    // Stays locked: ticking now would overwrite whatever is saved for this day.
-    if (seq === loadSeq) { loadFailed = true; status(errMsg(e) + ' Tap to retry.', true); }
+    // Stays locked: he can't see what is already saved for this day.
+    if (seq === loadSeq && loading) { loadFailed = true; status(errMsg(e) + ' Tap to retry.', true); }
   });
 }
-
-/* Moves to the day that pick(current day) returns, once everything ticked so far is saved. */
-function goDay(pick) {
-  nav = nav.then(flush).then(() => { if (pending) return flush(); }).then(() => {
-    const d = pick(curDate);
-    if (pending || d > today() || d === curDate) return renderDate();
-    curDate = d; loadDay();
-  });
+function goDay(d) {
+  if (d > today()) d = today();
+  if (d === curDate && !loadFailed) return renderDate();
+  curDate = d; loadDay();
 }
-const shiftDay = n => goDay(c => addDays(c, n));
-$('#dPick').onchange = e => { const v = e.target.value; goDay(c => !v ? c : v > today() ? today() : v); };
+const shiftDay = n => { const d = addDays(curDate, n); if (d <= today()) goDay(d); };
+$('#dPick').onchange = e => goDay(e.target.value || curDate);
 // Phones open their calendar when the field is tapped; a computer needs to be asked.
 $('#dPick').onclick = e => {
   if (matchMedia('(pointer: fine)').matches) try { e.target.showPicker(); } catch (err) { /* the field can be typed in */ }
@@ -799,6 +924,7 @@ function renderMonth() {
   document.querySelectorAll('[data-mkey]').forEach(t => t.value = month[t.dataset.mkey] || '');
 }
 function loadMonth() {
+  if (pending) { renderMonth(); return Promise.resolve(); }   // text not saved yet: keep it
   loading = true; status('Loading…');
   return call('getMonth', curMonth, pin).then(r => {
     month = r || {}; renderMonth(); loading = false; status(r ? 'Saved ✓' : 'Nothing entered yet for this month');
@@ -806,6 +932,7 @@ function loadMonth() {
 }
 function shiftMonth(n) {
   flush().then(() => {
+    if (pending) return;
     const d = new Date(curMonth + '-15T12:00:00'); d.setMonth(d.getMonth() + n);
     const m = iso(d).slice(0, 7); if (m > today().slice(0, 7)) return;
     curMonth = m; loadMonth();
@@ -876,7 +1003,7 @@ $('#hPrev').onclick = () => shiftHist(-1);
 $('#hNext').onclick = () => shiftHist(1);
 function loadHist() {
   status('Loading…');
-  Promise.all([call('getHistory', pin), call('getReplies', pin)]).then(([rows, replies]) => {
+  sync().then(() => Promise.all([call('getHistory', pin), call('getReplies', pin)])).then(([rows, replies]) => {
     renderReplies(replies || []);
     histCut = (rows || []).length >= HIST_MAX;
     histRows = onePerDay(rows || []); setHistRange();
@@ -923,10 +1050,10 @@ function openTab(t) {
   showTab(t);
   if (t === 'month') loadMonth();
   if (t === 'hist') loadHist();
-  if (t === 'day') loadDay();
+  if (t === 'day') { loadDay(); if (Date.now() - lastRefresh > 60000) quietRefresh(); }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
-  flush().then(() => openTab(b.dataset.tab));
+  flush().then(() => { if (murid) openTab(b.dataset.tab); });
 });
 
 /* ---------- optional PIN for Month and History ---------- */
@@ -978,15 +1105,25 @@ $('#pinForm').onsubmit = e => {
 };
 // Ask again after five minutes away from the app (unless something is still unsaved).
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { hiddenAt = Date.now(); if (pending) flush(); return; }
+  if (document.hidden) { hiddenAt = Date.now(); flush(); return; }
+  if (murid && Date.now() - lastRefresh > 60000) quietRefresh();
   if (pin && !pending && Date.now() - hiddenAt > 5 * 60000) lock(curTab);
 });
 
 /* ---------- start ---------- */
 $('#demo').hidden = !DEMO;
 buildSalah();
-call('getInit').then(r => {
-  murid = r.murid;
+let built = '';
+const settingsOf = m => JSON.stringify([m.name, m.qada, m.salahFold, m.zikr, m.nawafil]);
+function setMurid(m) {
+  if (built && built !== settingsOf(m)) {
+    // The shaykh changed his settings since the page was drawn from the phone's copy: draw it again.
+    if (!mem[KEEP]) { location.reload(); return false; }
+    ['name', 'qada', 'salahFold', 'zikr', 'nawafil'].forEach(k => m[k] = murid[k]);   // can't: next time it opens
+  }
+  murid = m;
+  if (built) return true;
+  built = settingsOf(m);
   $('#who').textContent = murid.name;
   $('#qadaCard').hidden = !murid.qada;
   // Tawba & shukr is everyone's; the Sheet's text adds a murid's extras (e.g. "Tahajjud").
@@ -997,11 +1134,26 @@ call('getInit').then(r => {
   }
   if (murid.zikr) $('#zikrText').textContent = murid.zikr; else $('#zikrRow').hidden = true;
   buildSubs('Zikr'); buildSubs('Nawafil');
-  return loadDay();
-}).catch(e => {
-  document.querySelector('main').innerHTML = '<div class="fatal">' + errMsg(e) + '</div>';
+  return true;
+}
+function fatal(e) {
+  // Without a connection the page is drawn again when it returns; a refused link shows nothing kept.
+  const retry = e.offline;
+  murid = null;
+  if (!retry) try { localStorage.removeItem(KEEP); } catch (x) { /* nothing was kept */ }
+  document.querySelector('main').innerHTML = '<div class="fatal">' + esc(errMsg(e)) + (retry ? '<br><br>Tap to try again.' : '') + '</div>';
+  if (retry) document.querySelector('.fatal').onclick = () => location.reload();
   status('');
-});
+}
+const kept = readKey(KEEP);
+if (kept && kept.murid && kept.from) {
+  store = kept; setMurid(kept.murid); loadDay(); quietRefresh();
+} else {
+  loading = true;
+  refresh().then(() => { if (unsent()) sync(); }).catch(fatal);
+}
+// Lets the page open without internet.
+if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
 </script>
 </body>
 </html>
