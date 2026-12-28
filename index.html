@@ -18,6 +18,8 @@
     --line: #e4e7ee; --bg: #ffffff; --soft: #f6f7fa; --off: #c3c8d2;
     /* fills keep their own names, since the dark version needs light text but not light fills */
     --pastbg: #fbf4df; --head: #1b2a4a; --fill: #1b2a4a; --card: #ffffff; --rest: #dfe3ec; --err: #a2382b; --foot: rgba(255,255,255,.96);
+    /* calendar shades, less to all done */
+    --h0: #eef1f6; --h1: #cbd6eb; --h2: #93a8d3; --h3: #5270ab; --h4: #1b2a4a; --track: #dde2eb; --on2: #1d2433; --on3: #ffffff;
     color-scheme: light dark;
     --arabic: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", "Scheherazade New", serif;
   }
@@ -25,6 +27,7 @@
     --pastbg: #3a3118; --navy: #cfdaf0; --navy-2: #aebfe2; --ink: #e6eaf2; --muted: #9ba6ba;
     --line: #2b3549; --bg: #0f141e; --soft: #202a3d; --off: #5a667f;
     --fill: #4a6cb3; --card: #171f2e; --rest: #2f3a50; --err: #f0998c; --foot: rgba(15,20,30,.96);
+    --h0: #202a3d; --h1: #2d3f68; --h2: #44639f; --h3: #7b9cdc; --h4: #cddcfb; --track: #35415a; --on2: #ffffff; --on3: #0f141e;
   } }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
@@ -149,6 +152,24 @@
   .b .t b { color: var(--ink); font-weight: 600; }
   .m { height: 10px; border-radius: 4px; background: var(--rest); overflow: hidden; }
   .m i { display: block; height: 100%; background: var(--fill); border-radius: 0 4px 4px 0; }
+  /* calendar: the border is the ṣalāh, the inside everything else */
+  .heat { padding: 10px 12px 14px; }
+  .hkey { display: flex; gap: 12px; align-items: center; font-size: 13px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
+  .hkey svg { width: 56px; flex: none; }
+  .hkey p { margin: 2px 0; }
+  .hkey i { display: inline-block; width: 13px; height: 13px; border-radius: 4px; margin-left: 3px; vertical-align: -2px; }
+  .hmt { display: flex; justify-content: space-between; align-items: baseline; font-weight: 600; color: var(--navy); margin: 14px 0 6px; }
+  .hmt small { font-weight: 400; color: var(--muted); }
+  .hwk, .hcal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px 3px; }
+  .hwk { font-size: 11px; color: var(--muted); text-align: center; margin-bottom: 3px; }
+  .hcal button { border: 0; padding: 0; background: none; border-radius: 9px; font: inherit; cursor: pointer; }
+  .hcal button:disabled { opacity: .4; cursor: default; }
+  .hcal button.sel { outline: 2px solid var(--gold); outline-offset: 1px; }
+  .hcal svg { display: block; width: 100%; }
+  .hpick { margin-top: 10px; padding: 10px 12px; background: var(--soft); border-radius: 8px; font-size: 14px; }
+  .hpick b { color: var(--navy); }
+  .hpick button, .hmore { border: 0; background: none; font: inherit; color: var(--navy-2); text-decoration: underline; cursor: pointer; padding: 6px 0; }
+  .hmore { display: block; margin: 12px auto 0; padding: 8px 14px; }
   .rep { border-top: 1px solid var(--line); }
   .rep:first-child { border-top: 0; }
   .rep summary { padding: 12px 14px; font-weight: 600; color: var(--navy); cursor: pointer; }
@@ -291,11 +312,11 @@
 
   <!-- ===== HISTORY ===== -->
   <section id="tab-hist" hidden>
-    <div class="card qopen" id="hdCard">
-      <button class="qhead" data-fold="hdCard" aria-expanded="true">
-        <span class="t">Daily</span><span class="left" id="hdSum"></span><span class="chev">▼</span>
+    <div class="card" id="hdCard">
+      <button class="qhead" data-fold="hdCard" aria-expanded="false">
+        <span class="t">Totals</span><span class="left" id="hdSum"></span><span class="chev">▼</span>
       </button>
-      <div class="qbody" id="hdBody">
+      <div class="qbody" id="hdBody" hidden>
         <div id="hBars" hidden>
           <div class="datebar mbar">
             <button id="hPrev" aria-label="Previous month">‹</button>
@@ -308,9 +329,15 @@
         <div class="empty" id="hEmpty" hidden>No entries yet.</div>
       </div>
     </div>
+    <div class="card" id="hmCard">
+      <button class="qhead" data-fold="hmCard" aria-expanded="false">
+        <span class="t">Calendar</span><span class="left" id="hmSum"></span><span class="chev">▼</span>
+      </button>
+      <div class="qbody heat" id="heat" hidden></div>
+    </div>
     <div class="card" id="hrCard">
       <button class="qhead" data-fold="hrCard" aria-expanded="false">
-        <span class="t">Monthly replies</span><span class="left" id="hrSum"></span><span class="chev">▼</span>
+        <span class="t">Replies</span><span class="left" id="hrSum"></span><span class="chev">▼</span>
       </button>
       <div class="qbody" id="replies" hidden></div>
     </div>
@@ -997,7 +1024,7 @@ $('#mNext').onclick = () => shiftMonth(1);
 /* ---------- history ---------- */
 /* One bar per maʿmūl for a month: completed out of every day since he began, so a day left blank
    counts as not completed. Today counts only once something is entered for it. */
-const HIST_MAX = 120;   // the most days getHistory returns
+const HIST_MAX = 731;   // the most days getHistory returns
 let histCut = false, histRows = [], histMonth = '', histFrom = '', histTo = '';
 const addDays = (s, n) => { const d = new Date(s + 'T12:00:00'); d.setDate(d.getDate() + n); return iso(d); };
 // A day can be in the Sheet twice (two saves at the same moment). Each save holds the whole day,
@@ -1058,10 +1085,73 @@ function loadHist() {
     renderReplies(replies || []);
     histCut = (rows || []).length >= HIST_MAX;
     histRows = onePerDay(rows || []); setHistRange();
-    $('#hdSum').innerHTML = histRows.length ? '' : '<small>None yet</small>';
+    $('#hdSum').innerHTML = $('#hmSum').innerHTML = histRows.length ? '' : '<small>None yet</small>';
+    renderHeat();
     status('');
   }).catch(e => { if (!askPin(e, 'hist')) status(errMsg(e), true); });
 }
+/* Calendar: a square for each day, newest month first. The border closes as the ṣalāh is completed
+   (what needed() counts, so no jamāʿa); the inside is shaded by the rest. If he is excused from
+   tracking ṣalāh there is no border. */
+const HEAT_STEP = 3;   // months shown at a time
+let heatMonths = HEAT_STEP, heatPick = '';
+const EDGE = 'M21 2.2H32.8A7 7 0 0 1 39.8 9.2V32.8A7 7 0 0 1 32.8 39.8H9.2A7 7 0 0 1 2.2 32.8V9.2A7 7 0 0 1 9.2 2.2Z';
+const edge = more => '<path d="' + EDGE + '" fill="none" ' + more + '/>';
+function heatParts() {
+  const isSalah = k => PRAYERS.some(p => k.startsWith(p + ' ')), all = needed();
+  return { salah: all.filter(isSalah), rest: all.filter(k => !isSalah(k)) };
+}
+const ticked = (r, keys) => keys.filter(k => r[k] === true).length;
+function heatCell(label, entered, sDone, sOf, n, of) {   // sOf is 0 when there is no border
+  const lv = n === 0 ? 0 : Math.max(1, Math.floor(4 * n / of));
+  return '<svg viewBox="0 0 42 42" aria-hidden="true">' +
+    (!entered ? edge('stroke="var(--line)" stroke-width="1.2"') :
+      (sOf ? edge('stroke="var(--track)" stroke-width="3.2"') +
+        (sDone ? edge('stroke="var(--h4)" stroke-width="3.4" pathLength="100" stroke-dasharray="' + (100 * sDone / sOf) + ' 200"') : '') +
+        '<rect x="6" y="6" width="30" height="30" rx="4.5"' : '<rect x="1.5" y="1.5" width="39" height="39" rx="7.5"') +
+      ' fill="var(--h' + lv + ')"/>') +
+    '<text x="21" y="25.4" text-anchor="middle" font-size="12.5" font-weight="' + (entered ? 600 : 400) + '" fill="var(--' +
+      (!entered ? 'muted' : lv > 2 ? 'on3' : lv === 2 ? 'on2' : 'ink') + ')">' + label + '</text></svg>';
+}
+function renderHeat() {
+  const box = $('#heat');
+  if (!histRows.some(r => r.Date <= today())) { box.innerHTML = '<div class="empty">No entries yet.</div>'; return; }
+  const by = {}, { salah, rest } = heatParts(), S = salah.length, R = rest.length;
+  histRows.forEach(r => by[r.Date] = r);
+  const first = histFrom.slice(0, 7), last = today().slice(0, 7);
+  let html = '<div class="hkey">' + heatCell('', true, S - 3, S, R - 1, R) + '<div>' +
+    (S ? '<p><b>Border:</b> ṣalāh (on time and sunan)</p>' : '') +
+    '<p>' + (S ? '<b>Inside:</b> dhikr' : 'Dhikr') + ', tilāwa, nawāfil, munājāt</p>' +
+    '<p>Less' + [0, 1, 2, 3, 4].map(i => '<i style="background:var(--h' + i + ')"></i>').join('') + ' &nbsp;All done</p></div></div>';
+  let m = last;
+  for (let shown = 0; shown < heatMonths && m >= first; shown++, m = addMonths(m, -1)) {
+    let cells = '<span></span>'.repeat(new Date(m + '-01T12:00:00').getDay()), full = 0;
+    for (let d = m + '-01'; d.slice(0, 7) === m; d = addDays(d, 1)) {
+      const r = by[d], s = r ? ticked(r, salah) : 0, n = r ? ticked(r, rest) : 0;
+      if (r && s === S && n === R) full++;
+      cells += '<button data-hday="' + d + '"' + (d > today() || d < histFrom ? ' disabled' : '') + (d === heatPick ? ' class="sel"' : '') +
+        ' aria-label="' + heatDate(d) + ': ' + heatCount(r, s, S, n, R) + '">' + heatCell(+d.slice(8), !!r, s, S, n, R) + '</button>';
+    }
+    html += '<div class="hmt"><span>' + new Date(m + '-15T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) +
+      '</span><small>' + full + (full === 1 ? ' complete day' : ' complete days') + '</small></div><div class="hwk" aria-hidden="true">' +
+      ['S', 'M', 'T', 'W', 'T', 'F', 'S'].map(x => '<span>' + x + '</span>').join('') + '</div><div class="hcal">' + cells + '</div>';
+    if (heatPick.slice(0, 7) === m) {
+      const r = by[heatPick];
+      html += '<div class="hpick"><b>' + heatDate(heatPick) + '</b><br>' +
+        heatCount(r, r ? ticked(r, salah) : 0, S, r ? ticked(r, rest) : 0, R) + '<br><button data-hopen>Open this day</button></div>';
+    }
+  }
+  box.innerHTML = html + (m >= first ? '<button class="hmore" data-hmore>Show older months</button>' : '');
+}
+const heatDate = d => new Date(d + 'T12:00:00').toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'short' });
+const heatCount = (r, s, S, n, R) => !r ? 'Nothing entered' : (S ? 'Ṣalāh ' + s + ' of ' + S + ' · The rest ' : '') + n + ' of ' + R + (S ? '' : ' completed');
+$('#heat').onclick = e => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  if ('hmore' in b.dataset) { heatMonths += HEAT_STEP; renderHeat(); }
+  else if ('hopen' in b.dataset) { const d = heatPick; flush().then(() => { curDate = d; openTab('day'); }); }
+  else if (b.dataset.hday) { heatPick = heatPick === b.dataset.hday ? '' : b.dataset.hday; renderHeat(); }
+};
 const REPORT_LABEL = { Consistency: 'Consistency', States: 'States & situations', Study: 'Study',
   Majalis: 'Majālis & ṣuḥbat', Questions: 'Questions' };
 function renderReplies(list) {
@@ -1117,7 +1207,8 @@ function askPin(e, t) {
 function lock(t) {
   pin = ''; month = {}; months = {}; monthAt = {}; monthAsked = {};
   document.querySelectorAll('[data-mkey]').forEach(x => x.value = '');
-  $('#replies').innerHTML = $('#bars').innerHTML = '';
+  $('#replies').innerHTML = $('#bars').innerHTML = $('#heat').innerHTML = '';
+  heatPick = ''; heatMonths = HEAT_STEP;
   histRows = []; $('#hBars').hidden = true;
   if (t !== 'day') openTab(t);
 }
