@@ -1409,7 +1409,8 @@ function renderRemind(note, can) {
   const b = $('#remind');
   b.setAttribute('aria-checked', remindOn);
   b.disabled = !can;
-  $('#remindNote').textContent = note || "A notification on the 1st if your report isn't submitted";
+  $('#remindNote').textContent = note || (murid && murid.shaykh ? 'On the 1st, and whenever a murid submits a report'
+    : "A notification on the 1st if your report isn't submitted");
 }
 // Why this phone can't show one, or '' if it can.
 function remindBar() {
@@ -1497,6 +1498,14 @@ async function keepRemind() {
   if (curTab === 'set' && had === 'waiting') status('Reminder on ✓');
 }
 window.addEventListener('online', () => { if (murid) keepRemind().catch(() => {}); });
+// The shaykh's phone is also told when a murid submits: sw.js asks the script with what is kept here.
+async function markShaykh() {
+  if (DEMO || !murid || !murid.shaykh || !window.caches) return;
+  const box = await caches.open('shaykh-notices'), at = new URL('shaykh', location.origin + location.pathname.replace(/[^\/]*$/, '')).href;
+  const had = await box.match(at).then(r => r && r.json());
+  if (had && had.token === TOKEN && had.api === API_URL) return;
+  await box.put(at, new Response(JSON.stringify({ api: API_URL, token: TOKEN, seen: [] })));
+}
 // Opened from the reminder: go to that month's report (after the PIN, if there is one).
 function openReport(m) {
   if (!murid || !/^\d{4}-\d{2}$/.test(m) || m > today().slice(0, 7)) return;
@@ -1576,6 +1585,7 @@ function setMurid(m) {
     ['name', 'qada', 'salahFold', 'zikr', 'nawafil'].forEach(k => m[k] = murid[k]);   // can't: next time it opens
   }
   murid = m;
+  markShaykh().catch(() => {});
   if (built) return true;
   built = settingsOf(m);
   $('#who').textContent = murid.name;
