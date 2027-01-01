@@ -12,6 +12,20 @@
 <link rel="manifest" href="manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Amiri:wght@400;700&display=swap" rel="stylesheet" crossorigin>
+<script>
+// Settings kept on this device. Applied here, before anything is drawn, so the page never flashes.
+const LOOK = (() => {
+  const mem = {}, dark = matchMedia('(prefers-color-scheme: dark)'), root = document.documentElement;
+  const get = k => { try { return localStorage.getItem('mm-' + k) || mem[k] || ''; } catch (e) { return mem[k] || ''; } };
+  const apply = () => {
+    root.dataset.theme = get('theme') || (dark.matches ? 'dark' : 'light');   // '' is "same as phone"
+    root.dataset.size = get('size');
+  };
+  if (dark.addEventListener) dark.addEventListener('change', apply);
+  apply();
+  return { get, set(k, v) { mem[k] = v; try { localStorage.setItem('mm-' + k, v); } catch (e) { /* until the page closes */ } apply(); } };
+})();
+</script>
 <style>
   :root {
     --navy: #1b2a4a; --navy-2: #2c4170; --gold: #c9a54c; --ink: #1d2433; --muted: #6a7385;
@@ -20,23 +34,29 @@
     --pastbg: #fbf4df; --head: #1b2a4a; --fill: #1b2a4a; --card: #ffffff; --rest: #dfe3ec; --err: #a2382b; --foot: rgba(255,255,255,.96);
     /* calendar: completed, today's remainder, not completed, unfilled box */
     --done: #1b2a4a; --track: #dde2eb; --miss: #c62828; --empty: #e6eaf2; --note: #8d96a8;
-    color-scheme: light dark;
+    color-scheme: light;
     --arabic: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", "Scheherazade New", serif;
   }
-  @media (prefers-color-scheme: dark) { :root {
+  :root[data-theme=dark] { color-scheme: dark;
     --pastbg: #3a3118; --navy: #cfdaf0; --navy-2: #aebfe2; --ink: #e6eaf2; --muted: #9ba6ba;
     --line: #2b3549; --bg: #0f141e; --soft: #202a3d; --off: #5a667f;
     --fill: #4a6cb3; --card: #171f2e; --rest: #2f3a50; --err: #f0998c; --foot: rgba(15,20,30,.96);
     --done: #cddcfb; --track: #35415a; --miss: #d13438; --empty: #2a3650; --note: #737f97;
-  } }
+  }
+  /* Text size: Large */
+  [data-size=large] :is(main, .title, nav, .status, .mcard) { zoom: 1.18; }
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body { margin: 0; background: var(--bg); color: var(--ink);
     font: 16px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
   header { position: sticky; top: 0; z-index: 5; background: var(--head); color: #fff;
     padding: calc(12px + env(safe-area-inset-top)) 16px 0; }
-  .title { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  .title { display: flex; justify-content: space-between; align-items: center; }
   .title h1 { font-size: 19px; margin: 0; font-weight: 600; letter-spacing: .2px; }
-  .title .who { font-size: 13px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .title h1 { white-space: nowrap; }
+  .title .who { flex: 1; min-width: 0; margin-left: 10px; text-align: right; font-size: 13px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #gear { flex: none; width: 44px; height: 40px; margin: -8px -11px -8px 0; padding: 0; border: 0; background: none; color: #fff; line-height: 0; }
+  #gear svg { width: 21px; height: 21px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  #gear.on { color: var(--gold); }
   nav { display: flex; margin-top: 8px; }
   nav button { flex: 1; background: none; border: 0; color: #fff; opacity: .6; font: inherit;
     font-size: 15px; padding: 10px 0 12px; border-bottom: 3px solid transparent; }
@@ -233,13 +253,42 @@
   #tab-day button.box { position: relative; }
   #tab-day button.box::before { content: ""; position: absolute; inset: -5px -18px; }
   #tab-day .prow > button.box::before { inset: -10px -16px; }
+  /* settings */
+  .set { display: flex; justify-content: space-between; align-items: center; gap: 10px; width: 100%; padding: 12px 14px;
+    background: none; border: 0; font: inherit; font-size: 14px; color: inherit; text-align: left; }
+  .set small { display: block; color: var(--muted); font-size: 12px; }
+  .set .go { color: var(--muted); font-size: 18px; }
+  .choice { padding: 12px 14px; font-size: 14px; }
+  .choice + .choice { border-top: 1px solid var(--line); }
+  .seg { display: flex; background: var(--soft); border-radius: 10px; padding: 3px; margin-top: 6px; }
+  .seg button { flex: 1 1 auto; border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 9px 4px; border-radius: 8px; }
+  .seg button[aria-pressed=true] { background: var(--fill); color: #fff; font-weight: 600; }
+  #pinForm { font-size: 14px; }
+  #aBack { padding: 6px 2px 10px; text-decoration: none; }
+  #tab-set h3 { font-size: 17px; color: var(--navy); margin: 0 2px; }
+  #aBy { font-size: 13px; color: var(--muted); margin: 0 2px 10px; }
+  .amal details + details { border-top: 1px solid var(--line); }
+  .amal summary { display: flex; justify-content: space-between; gap: 10px; padding: 12px 14px; list-style: none;
+    font-size: 14px; font-weight: 600; color: var(--navy); cursor: pointer; }
+  .amal summary::-webkit-details-marker { display: none; }
+  .amal summary::after { content: "▼"; color: var(--muted); font-size: 12px; font-weight: 400; line-height: 20px; transition: transform .2s; }
+  .amal [open] > summary::after { transform: rotate(180deg); }
+  .amal .txt { padding: 0 14px 6px; font-size: 14px; line-height: 1.5; }
+  .amal p { margin: 0 0 10px; }
+  .amal b { color: var(--navy); }
+  .amal .ar { font-size: 21px; line-height: 1.9; }
+  .amal .ari { font-family: var(--arabic); font-size: 1.2em; line-height: 1; }
+  .amal .tr { font-style: italic; color: var(--muted); padding-left: 12px; }
+  .amal ul { margin: 0 0 10px; padding-left: 20px; }
+  .amal li { margin-bottom: 4px; }
   [hidden] { display: none !important; }
 </style>
 </head>
 <body>
 <div id="demo" class="demo" hidden>Preview mode: entries are saved on this device only</div>
 <header>
-  <div class="title"><h1>Maʿmūlāt Tracker</h1><span class="who" id="who"></span></div>
+  <div class="title"><h1>Maʿmūlāt Tracker</h1><span class="who" id="who"></span>
+    <button id="gear" aria-label="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.9 2.9l-.1-.1a1.7 1.7 0 0 0-2.8 1.2V21a2 2 0 0 1-4 0v-.1a1.7 1.7 0 0 0-2.9-1.2l-.1.1a2 2 0 1 1-2.8-2.9l.1-.1a1.7 1.7 0 0 0-1.2-2.8H3a2 2 0 0 1 0-4h.1a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a2 2 0 1 1 2.9-2.8l.1.1a1.7 1.7 0 0 0 1.8.3 1.7 1.7 0 0 0 1-1.5V3a2 2 0 0 1 4 0v.1a1.7 1.7 0 0 0 2.9 1.2l.1-.1a2 2 0 1 1 2.8 2.9l-.1.1a1.7 1.7 0 0 0 1.2 2.8h.1a2 2 0 0 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button></div>
   <nav>
     <button data-tab="day" class="on">Today</button>
     <button data-tab="month">Month</button>
@@ -393,10 +442,20 @@
       </form>
     </div>
   </section>
-  <div class="card" id="pinCard" hidden>
-    <button class="link" id="pinOpen"></button>
+
+  <!-- ===== SETTINGS ===== -->
+  <section id="tab-set" hidden>
+  <div id="setMain">
+  <div class="card"><button class="set" id="aOpen"><span>Preliminary aʿmāl<small>Read the text</small></span><span class="go">›</span></button></div>
+  <div class="card">
+    <div class="choice">Appearance<div class="seg" data-look="theme"><button data-v="">Same as phone</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
+    <div class="choice">Text size<div class="seg" data-look="size"><button data-v="">Standard</button><button data-v="large">Large</button></div></div>
+  </div>
+  <div class="card">
+    <button class="set" id="pinOpen"><span><span id="pinName"></span><small id="pinNote"></small></span><span class="go">›</span></button>
     <form class="qsetup" id="pinForm" hidden>
       <p>Month and History will ask for this PIN. Today will still open without it.</p>
+      <label id="pinOld">Current PIN<input type="password" id="pin0" inputmode="numeric" maxlength="4" autocomplete="off"></label>
       <label>New PIN (4 digits)<input type="password" id="pin1" inputmode="numeric" maxlength="4" autocomplete="off"></label>
       <label>Repeat it<input type="password" id="pin2" inputmode="numeric" maxlength="4" autocomplete="off"></label>
       <p class="bad" id="pinMsg" hidden></p>
@@ -407,6 +466,13 @@
       <button class="link" type="button" id="pinRemove">Remove the PIN</button>
     </form>
   </div>
+  </div>
+  <div id="setAmal" hidden>
+    <button class="link" id="aBack">‹ Settings</button>
+    <h3 id="aTitle">Preliminary aʿmāl</h3><p id="aBy"></p>
+    <div class="card amal" id="aText"></div>
+  </div>
+  </section>
 </main>
 
 <div class="status" id="status">Loading…</div>
@@ -513,6 +579,7 @@ const demoApi = {
   getMonth: (m, p) => { demoApi.checkPin(p); return demoStore.get('m:' + m); },
   saveMonth: (m, data, p) => { demoApi.checkPin(p); demoStore.set('m:' + m, data); return { ok: true }; },
   submitMonth: (m, data, p) => { demoApi.saveMonth(m, { ...data, 'Submitted on': today() }, p); return demoStore.get('m:' + m); },
+  getAmal: () => ({ title: 'Preliminary aʿmāl', by: '', sections: [['Preview', '<p>The text opens from a murid\'s own link.</p>']] }),
   getReplies: p => { demoApi.checkPin(p); return [{ Month: '2026-11', 'Replied on': '2026-12-02',
     Consistency: '', States: 'An example of a monthly report.', Study: '', Majalis: '', Questions: 'An example question?',
     Reply: 'The shaykh\'s reply appears here.\n\nThis one is only an example.' }]; },
@@ -1263,13 +1330,13 @@ function showTab(t) {
   curTab = t;
   const on = t === 'lock' ? wantTab : t;
   document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === on));
-  ['day', 'month', 'hist', 'lock'].forEach(x => $('#tab-' + x).hidden = x !== t);
-  $('#pinCard').hidden = t !== 'month' && t !== 'hist';
+  $('#gear').classList.toggle('on', t === 'set');
+  ['day', 'month', 'hist', 'lock', 'set'].forEach(x => $('#tab-' + x).hidden = x !== t);
   closePinForm();
   window.scrollTo(0, 0);
 }
 function openTab(t) {
-  if (t !== 'day' && murid && murid.hasPin && !pin) {
+  if ((t === 'month' || t === 'hist') && murid && murid.hasPin && !pin) {
     wantTab = t; showTab('lock'); status('');
     $('#lockPin').value = ''; $('#lockMsg').hidden = true; $('#lockPin').focus();
     return;
@@ -1277,11 +1344,49 @@ function openTab(t) {
   showTab(t);
   if (t === 'month') loadMonth();
   if (t === 'hist') loadHist();
+  if (t === 'set') { showAmal(false); renderLook(); status(''); }
   if (t === 'day') { loadDay(); if (Date.now() - lastRefresh > 60000) quietRefresh(); }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
   flush().then(() => { if (murid) openTab(b.dataset.tab); });
 });
+$('#gear').onclick = () => flush().then(() => { if (murid) openTab('set'); });
+
+/* ---------- settings ---------- */
+function renderLook() {
+  document.querySelectorAll('[data-look] button').forEach(b =>
+    b.setAttribute('aria-pressed', LOOK.get(b.parentNode.dataset.look) === b.dataset.v));
+}
+document.querySelectorAll('[data-look] button').forEach(b => b.onclick = () => {
+  LOOK.set(b.parentNode.dataset.look, b.dataset.v); renderLook();
+});
+/* The text of the preliminary aʿmāl. It comes from the script, for a murid's link only, since this
+   page is public. Kept on the phone after the first time and brought up to date when opened. */
+const AMAL = 'mm-amal:' + (DEMO ? 'demo' : TOKEN);
+let amalShown = '';
+function showAmal(open) {
+  $('#setMain').hidden = open; $('#setAmal').hidden = !open;
+  window.scrollTo(0, 0);
+}
+function renderAmal(a) {
+  const now = JSON.stringify(a);
+  if (now === amalShown) return;
+  amalShown = now;
+  $('#aTitle').textContent = a.title; $('#aBy').textContent = a.by;
+  $('#aText').innerHTML = a.sections.map(([h, text], i) => '<details' + (i === a.sections.length - 1 ? ' open' : '') +
+    '><summary>' + esc(h) + '</summary><div class="txt">' + text + '</div></details>').join('');
+}
+function loadAmal() {
+  const kept = readKey(AMAL);
+  if (kept) renderAmal(kept); else { amalShown = ''; $('#aText').innerHTML = '<div class="empty">Loading…</div>'; }
+  call('getAmal').then(a => { writeKey(AMAL, a); renderAmal(a); }).catch(e => {
+    if (kept) return;
+    $('#aText').innerHTML = '<button class="link">' + esc(errMsg(e)) + ' Tap to try again.</button>';
+    $('#aText button').onclick = loadAmal;
+  });
+}
+$('#aOpen').onclick = () => { closePinForm(); status(''); showAmal(true); loadAmal(); };
+$('#aBack').onclick = () => showAmal(false);
 
 /* ---------- optional PIN for Month and History ---------- */
 // The PIN was set or changed on another device: ask for it.
@@ -1296,7 +1401,7 @@ function lock(t) {
   $('#replies').innerHTML = $('#bars').innerHTML = $('#heat').innerHTML = '';
   heatPick = ''; heatMonths = HEAT_STEP;
   histRows = []; $('#hBars').hidden = true;
-  if (t !== 'day') openTab(t);
+  if (t === 'month' || t === 'hist') openTab(t);
 }
 $('#lockForm').onsubmit = e => {
   e.preventDefault();
@@ -1310,18 +1415,24 @@ $('#lockForm').onsubmit = e => {
 };
 function closePinForm() {
   $('#pinForm').hidden = true; $('#pinOpen').hidden = false;
-  $('#pin1').value = $('#pin2').value = ''; $('#pinMsg').hidden = true;
-  $('#pinOpen').textContent = murid && murid.hasPin ? 'Change or remove your PIN'
-    : 'Add a PIN for Month and History (optional)';
-  $('#pinRemove').hidden = !(murid && murid.hasPin);
+  $('#pin0').value = $('#pin1').value = $('#pin2').value = ''; $('#pinMsg').hidden = true;
+  const has = !!(murid && murid.hasPin);
+  $('#pinName').textContent = has ? 'Change or remove your PIN' : 'Add a PIN';
+  $('#pinNote').textContent = has ? 'Month and History ask for it' : 'Month and History will ask for it';
+  $('#pinRemove').hidden = $('#pinOld').hidden = !has;
 }
 function savePin(n) {
   status('Saving…');
-  flush().then(() => call('setPin', pin, n)).then(() => {
-    pin = n; murid.hasPin = !!n; closePinForm(); status(n ? 'PIN saved ✓' : 'PIN removed ✓');
-  }).catch(e => { $('#pinMsg').textContent = errMsg(e); $('#pinMsg').hidden = false; status(''); });
+  flush().then(() => call('setPin', $('#pin0').value, n)).then(() => {
+    pin = n; murid.hasPin = !!n; keepStore(); closePinForm(); status(n ? 'PIN saved ✓' : 'PIN removed ✓');
+  }).catch(e => {
+    const need = /^PIN needed/.test(errMsg(e));
+    if (need) { murid.hasPin = true; $('#pinOld').hidden = $('#pinRemove').hidden = false; }   // perhaps set on another device
+    $('#pinMsg').textContent = need ? 'Enter your current PIN.' : /^Wrong PIN/.test(errMsg(e)) ? 'The current PIN is wrong. Forgotten it? Email me and I\'ll clear it for you.' : errMsg(e);
+    $('#pinMsg').hidden = false; status('');
+  });
 }
-$('#pinOpen').onclick = () => { $('#pinForm').hidden = false; $('#pinOpen').hidden = true; $('#pin1').focus(); };
+$('#pinOpen').onclick = () => { $('#pinForm').hidden = false; $('#pinOpen').hidden = true; $(murid.hasPin ? '#pin0' : '#pin1').focus(); };
 $('#pinCancel').onclick = closePinForm;
 $('#pinRemove').onclick = () => savePin('');
 $('#pinForm').onsubmit = e => {
@@ -1368,7 +1479,7 @@ function fatal(e) {
   // Without a connection the page is drawn again when it returns; a refused link shows nothing kept.
   const retry = e.offline;
   murid = null;
-  if (!retry) try { localStorage.removeItem(KEEP); } catch (x) { /* nothing was kept */ }
+  if (!retry) try { localStorage.removeItem(KEEP); localStorage.removeItem(AMAL); } catch (x) { /* nothing was kept */ }
   document.querySelector('main').innerHTML = '<div class="fatal">' + esc(errMsg(e)) + (retry ? '<br><br>Tap to try again.' : '') + '</div>';
   if (retry) document.querySelector('.fatal').onclick = () => location.reload();
   status('');
