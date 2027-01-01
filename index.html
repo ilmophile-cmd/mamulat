@@ -135,6 +135,14 @@
     border-radius: 8px; padding: 8px 10px; background: var(--card); color: inherit; }
   textarea { width: 100%; min-height: 84px; resize: vertical; }
   .pad { padding: 4px 14px 14px; }
+  /* a submitted report: still readable, no longer editable */
+  textarea:read-only { background: var(--soft); }
+  #mSubmit .pad { padding: 14px; }
+  #mSubmit p { margin: 0 0 10px; font-size: 12.5px; }
+  #mSubmit .btn { width: 100%; }
+  #mSubmit .btns { margin-top: 0; }
+  #mSubmit .btn:disabled { opacity: .6; }
+  #mSubmit .done { margin: 0; }
   .status { position: fixed; left: 0; right: 0; bottom: 0; text-align: center; font-size: 13px;
     padding: 10px 10px calc(10px + env(safe-area-inset-bottom)); background: var(--foot);
     border-top: 1px solid var(--line); color: var(--muted); }
@@ -334,6 +342,10 @@
       <textarea data-mkey="Questions" placeholder="Optional"></textarea></div></div>
     <div class="card"><h2>Reminder</h2>
       <div class="reminder">Continue your dīnī studies, with particular attention to the farḍ ʿayn and the readings of the mashāyikh.<br><br>If you were not consistent with any part of your maʿmūlāt, or with attending the majālis, contemplate why and renew your intention.</div></div>
+    <div class="card" id="mSubmit" hidden><div class="pad">
+      <p id="mSubText"></p>
+      <div class="btns"><button class="btn ghost" id="mNotYet">Not yet</button><button class="btn" id="mSend"></button></div>
+    </div></div>
   </section>
 
   <!-- ===== HISTORY ===== -->
@@ -441,7 +453,7 @@ function call(fn, ...args) {
     headers: { 'Content-Type': 'text/plain;charset=utf-8' },   // no CORS preflight
     body: JSON.stringify({ fn, token: TOKEN, args }),
     credentials: 'omit',
-    keepalive: fn.startsWith('save'),
+    keepalive: /^(save|submit)/.test(fn),
     signal: stop.signal
   }).then(r => {
     if (!r.ok) throw new Error();
@@ -500,6 +512,7 @@ const demoApi = {
   setPin: (p, n) => { demoApi.checkPin(p); demoStore.set('pin', n); return { ok: true }; },
   getMonth: (m, p) => { demoApi.checkPin(p); return demoStore.get('m:' + m); },
   saveMonth: (m, data, p) => { demoApi.checkPin(p); demoStore.set('m:' + m, data); return { ok: true }; },
+  submitMonth: (m, data, p) => { demoApi.saveMonth(m, { ...data, 'Submitted on': today() }, p); return demoStore.get('m:' + m); },
   getReplies: p => { demoApi.checkPin(p); return [{ Month: '2026-11', 'Replied on': '2026-12-02',
     Consistency: '', States: 'An example of a monthly report.', Study: '', Majalis: '', Questions: 'An example question?',
     Reply: 'The shaykh\'s reply appears here.\n\nThis one is only an example.' }]; },
@@ -541,9 +554,14 @@ function flush() {
   clearTimeout(saveTimer); saveTimer = null;
   sync();
   if (!pending) return Promise.resolve();
+  const m = curMonth;
   pending = null; monthSaves++;
   return call('saveMonth', curMonth, month, pin).then(() => status('Saved ✓'))
-    .catch(e => { status('Not saved: ' + errMsg(e) + ' Tap to retry.', true); pending = 'month'; })
+    .catch(e => {
+      // Submitted from another device meanwhile: show what was submitted.
+      if (/already submitted/.test(errMsg(e))) { delete months[m]; if (curTab === 'month' && curMonth === m) setTimeout(loadMonth); return; }
+      status('Not saved: ' + errMsg(e) + ' Tap to retry.', true); pending = 'month';
+    })
     .finally(() => { monthSaves--; monthEdits++; });
 }
 $('#status').addEventListener('click', () => {
@@ -996,8 +1014,48 @@ function renderMonth() {
     const v = String(month[t.dataset.mkey] || '');
     if (t.value !== v) t.value = v;
     t.disabled = !months[curMonth];   // not until his saved text is here, so nothing is written over it
+    t.readOnly = !!month['Submitted on'] || submitting === curMonth;
   });
+  renderSubmit();
 }
+/* Submitting closes the month's report to changes; until then it saves itself as he types.
+   asking: the month whose "are you sure" is open. submitting: the month being sent. */
+let asking = '', submitting = '';
+const longDate = (d, o) => new Date(d + 'T12:00:00').toLocaleDateString(undefined, o);
+function renderSubmit() {
+  const on = month['Submitted on'], ask = asking === curMonth, busy = submitting === curMonth;
+  const name = longDate(curMonth + '-15', { month: 'long', year: 'numeric' });
+  const blank = ![...document.querySelectorAll('[data-mkey]')].some(t => t.value.trim());
+  $('#mSubmit').hidden = !months[curMonth];
+  $('#mSubText').classList.toggle('done', !!on);
+  $('#mSubText').innerHTML = on ? '<b>Submitted ✓</b> ' + esc(longDate(on, { day: 'numeric', month: 'long', year: 'numeric' }))
+    : ask || busy ? '<b>Submit your report for ' + esc(name) + '?</b><br>' + (blank ? 'You haven\'t written anything for this month. ' : '') +
+      'You won\'t be able to change it afterward.'
+    : 'What you write is saved as you type, and you can change it until you submit.';
+  $('#mSend').hidden = !!on; $('#mNotYet').hidden = !!on || !ask && !busy;
+  $('#mSend').textContent = busy ? 'Submitting…' : ask ? 'Submit' : 'Submit report';
+  $('#mSend').disabled = $('#mNotYet').disabled = busy;
+}
+async function submitReport() {
+  const m = curMonth, all = months;
+  submitting = m; renderMonth();
+  await flush();
+  while (monthSaves) await new Promise(r => setTimeout(r, 100));   // a save still on its way goes first
+  if (all !== months || pending || !months[m]) { submitting = ''; if (curTab === 'month') renderMonth(); return; }
+  status('Submitting…');
+  monthSaves++;
+  try {
+    const r = await call('submitMonth', m, months[m], pin);
+    if (all === months) { months[m] = r; monthAt[m] = Date.now(); asking = ''; }
+  } catch (e) {
+    if (all === months && !askPin(e, 'month') && curTab === 'month') status('Not submitted: ' + errMsg(e), true);
+    if (all === months && curMonth === m) { submitting = ''; renderMonth(); }
+    return;
+  } finally { monthSaves--; monthEdits++; submitting = ''; }
+  if (all === months && curTab === 'month' && curMonth === m) showMonth();
+}
+$('#mSend').onclick = () => { if (asking === curMonth) submitReport(); else { asking = curMonth; renderSubmit(); } };
+$('#mNotYet').onclick = () => { asking = ''; renderSubmit(); };
 /* The month on screen and the three before it are asked for together, so stepping back is instant.
    They stay in memory only (never on the phone) and are forgotten when the PIN locks. */
 const MONTHS_AHEAD = 3;
@@ -1006,7 +1064,7 @@ const addMonths = (m, n) => { const d = new Date(m + '-15T12:00:00'); d.setMonth
 function showMonth() {
   const m = months[curMonth];
   month = m || {}; loading = !m; renderMonth();
-  status(!m ? 'Loading…' : Object.keys(m).length ? 'Saved ✓' : 'Nothing entered yet for this month');
+  status(!m ? 'Loading…' : m['Submitted on'] ? 'Submitted ✓' : Object.keys(m).length ? 'Saved ✓' : 'Nothing entered yet for this month');
 }
 function fetchMonth(m) {
   if (monthAsked[m]) return;
@@ -1028,6 +1086,7 @@ function fetchMonth(m) {
 }
 function loadMonth() {
   if (pending) { renderMonth(); return; }   // text not saved yet: keep it
+  asking = '';
   showMonth();
   for (let i = 0; i <= MONTHS_AHEAD; i++) {
     const m = addMonths(curMonth, -i);
@@ -1043,7 +1102,7 @@ function shiftMonth(n) {
   });
 }
 document.querySelectorAll('[data-mkey]').forEach(t =>
-  t.oninput = () => { month[t.dataset.mkey] = t.value; monthEdits++; schedule('month'); });
+  t.oninput = () => { month[t.dataset.mkey] = t.value; monthEdits++; schedule('month'); if (asking) renderSubmit(); });
 $('#mPrev').onclick = () => shiftMonth(-1);
 $('#mNext').onclick = () => shiftMonth(1);
 
