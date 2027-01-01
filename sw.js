@@ -41,7 +41,7 @@ async function page(e) {
 self.addEventListener('push', e => {
   const d = new Date(); d.setDate(0);   // the last day of the month before
   const month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
-  e.waitUntil(self.registration.showNotification('Reminder to submit your monthly report', {
+  e.waitUntil(self.registration.showNotification('Reminder: Submit Monthly Report', {
     icon: 'icon-192.png', tag: 'monthly', data: { month }
   }));
 });
