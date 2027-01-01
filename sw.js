@@ -35,3 +35,24 @@ async function page(e) {
   if (!kept) return net;
   return Promise.race([net.catch(() => kept), new Promise(res => setTimeout(() => res(kept), 4000))]);
 }
+
+/* The monthly reminder. The script sends an empty message on the 1st to those who haven't
+   submitted; the words are here. */
+self.addEventListener('push', e => {
+  const d = new Date(); d.setDate(0);   // the last day of the month before
+  const month = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');
+  e.waitUntil(self.registration.showNotification('Reminder to submit your monthly report', {
+    icon: 'icon-192.png', tag: 'monthly', data: { month }
+  }));
+});
+// A tap opens that month's report.
+self.addEventListener('notificationclick', e => {
+  e.notification.close();
+  const month = e.notification.data && e.notification.data.month || '';
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async list => {
+    const open = list.find(c => c.url.startsWith(PAGE) && !c.url.includes('demo'));
+    if (!open) return self.clients.openWindow(PAGE + '?report=' + month);
+    open.postMessage({ report: month });
+    return open.focus();
+  }));
+});

@@ -263,6 +263,11 @@ const LOOK = (() => {
   .seg { display: flex; background: var(--soft); border-radius: 10px; padding: 3px; margin-top: 6px; }
   .seg button { flex: 1 1 auto; border: 0; background: none; font: inherit; font-size: 13px; color: var(--muted); padding: 9px 4px; border-radius: 8px; }
   .seg button[aria-pressed=true] { background: var(--fill); color: #fff; font-weight: 600; }
+  .switch { flex: none; width: 46px; height: 28px; border-radius: 14px; background: var(--off); position: relative; transition: background .2s; }
+  .switch::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
+  [aria-checked=true] .switch { background: var(--fill); }
+  [aria-checked=true] .switch::after { transform: translateX(18px); }
+  .set:disabled .switch { opacity: .45; }
   #pinForm { font-size: 14px; }
   #aBack { padding: 6px 2px 10px; text-decoration: none; }
   #tab-set h3 { font-size: 17px; color: var(--navy); margin: 0 2px; }
@@ -451,6 +456,7 @@ const LOOK = (() => {
     <div class="choice">Appearance<div class="seg" data-look="theme"><button data-v="">Same as phone</button><button data-v="light">Light</button><button data-v="dark">Dark</button></div></div>
     <div class="choice">Text size<div class="seg" data-look="size"><button data-v="">Standard</button><button data-v="large">Large</button></div></div>
   </div>
+  <div class="card"><button class="set" id="remind" role="switch" aria-checked="false" disabled><span>Monthly reminder<small id="remindNote"></small></span><span class="switch"></span></button></div>
   <div class="card">
     <button class="set" id="pinOpen"><span><span id="pinName"></span><small id="pinNote"></small></span><span class="go">›</span></button>
     <form class="qsetup" id="pinForm" hidden>
@@ -1344,7 +1350,7 @@ function openTab(t) {
   showTab(t);
   if (t === 'month') loadMonth();
   if (t === 'hist') loadHist();
-  if (t === 'set') { showAmal(false); renderLook(); status(''); }
+  if (t === 'set') { showAmal(false); renderLook(); status(''); loadRemind(); }
   if (t === 'day') { loadDay(); if (Date.now() - lastRefresh > 60000) quietRefresh(); }
 }
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => {
@@ -1387,6 +1393,72 @@ function loadAmal() {
 }
 $('#aOpen').onclick = () => { closePinForm(); status(''); showAmal(true); loadAmal(); };
 $('#aBack').onclick = () => showAmal(false);
+
+/* ---------- monthly reminder ----------
+   A notification on the 1st, if the report for the month just ended isn't submitted. Each phone is
+   turned on by itself, because its owner has to allow it. REMIND holds this phone's address as the
+   script last had it, for this murid. */
+const REMIND = 'mm-remind:' + (DEMO ? 'demo' : TOKEN);
+let pushReg = null, pushKey = null, pushSub = null, reminding = false;
+const keyBytes = k => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
+function renderRemind(note, can) {
+  const on = !!(pushSub && readKey(REMIND)), b = $('#remind');
+  b.setAttribute('aria-checked', on);
+  b.disabled = !can || reminding;
+  $('#remindNote').textContent = note || "A notification on the 1st if your report isn't submitted";
+}
+// Why this phone can't show one, or '' if it can.
+function remindBar() {
+  if (DEMO) return "Works from a murid's own link";
+  const apple = /iPhone|iPad|iPod/.test(navigator.userAgent) || /Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1;
+  if (!('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window)) {
+    return !apple ? "This browser can't show reminders"
+      : navigator.standalone ? 'Needs iOS 16.4 or later'
+      : 'On iPhone, open the tracker from its icon on your Home Screen to turn this on';
+  }
+  return Notification.permission === 'denied' ? "Notifications are blocked. Allow them for this app in your phone's settings." : '';
+}
+async function loadRemind() {
+  const bar = remindBar();
+  if (bar) { renderRemind(bar); return; }
+  renderRemind();
+  try {
+    pushReg = await navigator.serviceWorker.getRegistration();
+    if (!pushReg) { renderRemind("This browser can't show reminders"); return; }
+    pushSub = await pushReg.pushManager.getSubscription();
+    if (!pushKey) pushKey = keyBytes((await call('getPushKey')).key);
+    renderRemind('', true);
+  } catch (e) { renderRemind(e.offline ? 'Needs a connection to change' : errMsg(e)); }
+}
+$('#remind').onclick = () => {
+  const on = !(pushSub && readKey(REMIND));
+  // Asked for in the tap itself: iPhones refuse the request otherwise.
+  const got = on ? pushReg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: pushKey }) : Promise.resolve(pushSub);
+  reminding = true; renderRemind('', true); status('Saving…');
+  got.then(async sub => {
+    await call('saveReminder', sub.endpoint, on);
+    Object.keys(localStorage).forEach(k => { if (k.startsWith('mm-remind:')) localStorage.removeItem(k); });
+    if (on) writeKey(REMIND, sub.endpoint); else await sub.unsubscribe().catch(() => {});
+    pushSub = on ? sub : null;
+    status(on ? 'Reminder on ✓' : 'Reminder off ✓');
+  }).catch(e => {
+    status(e.name === 'NotAllowedError' ? 'Notifications were not allowed.' : 'Not changed: ' + errMsg(e), true);
+  }).finally(() => { reminding = false; renderRemind(remindBar(), !remindBar()); });
+};
+// The phone can be given a new address by itself: tell the script.
+async function keepRemind() {
+  const had = readKey(REMIND);
+  if (!had || remindBar()) return;
+  const reg = await navigator.serviceWorker.getRegistration(), sub = reg && await reg.pushManager.getSubscription();
+  if (!sub || sub.endpoint === had) return;
+  await call('saveReminder', sub.endpoint, true);
+  writeKey(REMIND, sub.endpoint);
+}
+// Opened from the reminder: go to that month's report (after the PIN, if there is one).
+function openReport(m) {
+  if (!murid || !/^\d{4}-\d{2}$/.test(m) || m > today().slice(0, 7)) return;
+  flush().then(() => { if (pending) return; curMonth = m; openTab('month'); });
+}
 
 /* ---------- optional PIN for Month and History ---------- */
 // The PIN was set or changed on another device: ask for it.
@@ -1484,15 +1556,20 @@ function fatal(e) {
   if (retry) document.querySelector('.fatal').onclick = () => location.reload();
   status('');
 }
+const report = new URLSearchParams(location.search).get('report') || '';
+if (report) history.replaceState(null, '', location.pathname);   // once only, not on every reload
 const kept = readKey(KEEP);
 if (kept && kept.murid && kept.from) {
-  store = kept; setMurid(kept.murid); loadDay(); quietRefresh();
+  store = kept; setMurid(kept.murid); loadDay(); quietRefresh(); openReport(report);
 } else {
   loading = true;
-  refresh().then(() => { if (unsent()) sync(); }).catch(fatal);
+  refresh().then(() => { if (unsent()) sync(); openReport(report); }).catch(fatal);
 }
 // Lets the page open without internet.
-if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
+if ('serviceWorker' in navigator && !DEMO) {
+  navigator.serviceWorker.register('sw.js').then(keepRemind).catch(() => {});
+  navigator.serviceWorker.onmessage = e => { if (e.data && e.data.report) openReport(e.data.report); };
+}
 </script>
 </body>
 </html>
