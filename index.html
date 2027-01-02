@@ -336,6 +336,10 @@ const LOOK = (() => {
       </table>
     </div>
 
+    <div class="card" data-own hidden>
+      <button class="row" data-key="Jamaa masjid"><span class="lbl">Jamāʿa in the masjid</span><span class="box"></span></button>
+    </div>
+
     <div class="card" id="qadaCard">
       <button class="qhead" id="qToggle" aria-expanded="false">
         <span class="t">Qaḍāʾ</span>
@@ -359,7 +363,7 @@ const LOOK = (() => {
 
     <div class="card">
       <h2>Dhikr</h2>
-      <div class="prow">
+      <div class="prow" id="tasRow">
         <button class="exp" id="tasExp" aria-expanded="false" aria-controls="tasList"><span class="lbl">Seven tasbīḥāt
           <small>At least 100 each</small></span><span class="chev">▼</span></button>
         <button class="box" data-key="Tasbihat" aria-label="Seven tasbīḥāt"></button>
@@ -375,6 +379,7 @@ const LOOK = (() => {
       </ul>
       <button class="row" data-key="Zikr" id="zikrRow"><span class="lbl">Assigned zikr
         <small id="zikrText"></small></span><span class="box"></span></button>
+      <button class="row" data-key="Manzil" data-own hidden><span class="lbl">Manzil</span><span class="box"></span></button>
     </div>
 
     <div class="card">
@@ -384,6 +389,8 @@ const LOOK = (() => {
         <small id="nafText">Ṣalāt al-tawba &amp; shukr, 2–4 rakʿāt before sleeping</small></span><span class="box"></span></button>
       <button class="row" data-key="Munajat"><span class="lbl">Munājāt in bed
         <small>Speaking to Allah in the heart</small></span><span class="box"></span></button>
+      <button class="row" data-key="Sunnah" data-own hidden><span class="lbl">Sunnah
+        <small>Duʿāʾs on leaving and entering the house, morning and evening duʿāʾs</small></span><span class="box"></span></button>
     </div>
 
     <p class="sunnah"><b>Sunnah</b> Incorporate a new Sunnah or duʿāʾ regularly.</p>
@@ -555,7 +562,7 @@ const demoStore = {
 const demoApi = {
   getInit: () => {
     const q = demoStore.get('qada') || {};
-    return { murid: { name: 'Demo Murid', qada: true, hasPin: !!demoStore.get('pin'), zikr: new URLSearchParams(location.search).get('zikr') || '200 + 200',
+    return { murid: { name: 'Demo Murid', shaykh: new URLSearchParams(location.search).has('shaykh'), qada: true, hasPin: !!demoStore.get('pin'), zikr: new URLSearchParams(location.search).get('zikr') || '200 + 200',
       salahFold: new URLSearchParams(location.search).has('fold'),
       nawafil: new URLSearchParams(location.search).get('nafl') || '',
       qadaStartDate: q.date || '', qadaStart: q.counts || null } };
@@ -600,6 +607,7 @@ const demoApi = {
   getReplies: p => { demoApi.checkPin(p); return [{ Month: '2026-11', 'Replied on': '2026-12-02',
     Consistency: '', States: 'An example of a monthly report.', Study: '', Majalis: '', Questions: 'An example question?',
     Reply: 'The shaykh\'s reply appears here.\n\nThis one is only an example.' }]; },
+  getReports: () => ({ from: '2026-12', names: ['Murid One', 'Murid Two'], got: { '2026-12': { 'Murid One': '2027-01-01' } } }),
   getHistory: p => demoApi.checkPin(p) && (demoStore.get('idx') || []).sort().reverse().map(d => demoStore.get('d:' + d)).map(r => ({ ...r, Note: !!r.Notes }))
 };
 
@@ -619,7 +627,7 @@ function blankDay() {
   PRAYERS.forEach(p => partsOf(p).forEach(x => o[p + ' ' + x] = false));
   QADA.forEach(p => o['Qada ' + p] = 0);
   Object.assign(o, { Tasbihat: false, Zikr: false, Tilawa: false, Nawafil: false,
-    Munajat: false, Notes: '' });
+    Munajat: false, Notes: '', 'Jamaa masjid': false, Manzil: false, Sunnah: false });
   return o;
 }
 
@@ -919,7 +927,9 @@ function renderSubs() {
   });
 }
 
-const needed = () => (murid.salahFold ? [] : PRAYERS.flatMap(p => partsOf(p).filter(x => x !== 'Jamaa').map(x => p + ' ' + x)))
+// What makes a day complete. The shaykh's own tracker has its own list; jamāʿa doesn't count there either.
+const needed = () => murid.shaykh ? (murid.zikr ? ['Zikr'] : []).concat(['Manzil', 'Tilawa', 'Nawafil', 'Sunnah'])
+  : (murid.salahFold ? [] : PRAYERS.flatMap(p => partsOf(p).filter(x => x !== 'Jamaa').map(x => p + ' ' + x)))
   .concat(['Tasbihat', 'Tilawa', 'Nawafil', 'Munajat'], murid.zikr ? ['Zikr'] : []);
 function leftText() {
   if (!murid || !known(curDate)) return '';
@@ -1010,9 +1020,7 @@ document.addEventListener('click', e => {
 /* Mubārak: when the last tick of a day is made. Jamāʿa, qaḍāʾ and notes don't count, nor does
    anything this murid isn't asked to track (a folded Ṣalāh grid, an unassigned zikr). */
 function dayComplete() {
-  return (murid.salahFold || PRAYERS.every(p =>
-      partsOf(p).filter(x => x !== 'Jamaa').every(x => day[p + ' ' + x] === true))) &&
-    ['Tasbihat', 'Tilawa', 'Nawafil', 'Munajat'].concat(murid.zikr ? ['Zikr'] : []).every(k => day[k] === true);
+  return needed().every(k => day[k] === true);
 }
 const cheered = new Set();   // once per day's list, so un-ticking and re-ticking doesn't repeat it
 let mubarakTimer = null;
@@ -1238,12 +1246,15 @@ function renderBars() {
     const t = rows.find(r => r.Date === today());
     return bar(label, n, of, x === 'On time' ? of - n - (t ? ps.length - done(t) : 0) : 0);
   };
-  $('#bars').innerHTML =
-    (murid.salahFold ? '' : head('Ṣalāh') + salah('On time', 'On time') + salah('Jamaa', 'Jamāʿa') + salah('Sunan', 'Sunan')) +
-    head('Dhikr') + daily('Tasbihat', 'Seven tasbīḥāt') +
-    (murid.zikr ? daily('Zikr', subItems('Zikr').length ? 'All assigned zikr' : 'Assigned zikr') : '') +
+  const zikrBar = murid.zikr ? daily('Zikr', subItems('Zikr').length ? 'All assigned zikr' : 'Assigned zikr') : '';
+  const naflBar = daily('Nawafil', subItems('Nawafil').length ? 'All nawāfil' : 'Nawāfil');
+  $('#bars').innerHTML = murid.shaykh
+    ? head('Ṣalāh') + daily('Jamaa masjid', 'Jamāʿa') + head('Dhikr') + zikrBar + daily('Manzil', 'Manzil') +
+      head('Other') + daily('Tilawa', 'Tilāwa') + naflBar + daily('Sunnah', 'Sunnah')
+    : (murid.salahFold ? '' : head('Ṣalāh') + salah('On time', 'On time') + salah('Jamaa', 'Jamāʿa') + salah('Sunan', 'Sunan')) +
+    head('Dhikr') + daily('Tasbihat', 'Seven tasbīḥāt') + zikrBar +
     head('Other') + daily('Tilawa', 'Tilāwa') +
-    daily('Nawafil', subItems('Nawafil').length ? 'All nawāfil' : 'Nawāfil') + daily('Munajat', 'Munājāt');
+    naflBar + daily('Munajat', 'Munājāt');
 }
 function shiftHist(n) {
   const d = new Date(histMonth + '-15T12:00:00'); d.setMonth(d.getMonth() + n);
@@ -1293,7 +1304,7 @@ function renderHeat() {
   const first = histFrom.slice(0, 7), last = today().slice(0, 7);
   let html = '<div class="hkey">' + heatCell(true, S && S - 3, S, R - 1, R) + '<div>' +
     (S ? '<p><b>Border:</b> ṣalāh (on time and sunan)<br><i style="margin-left:0;background:var(--done)"></i> Completed &nbsp;<i style="background:var(--miss)"></i> Not completed</p>' : '') +
-    '<p>' + (S ? '<b>Inside:</b> dhikr' : 'Dhikr') + ', tilāwa, nawāfil, munājāt</p><p><i class="dot"></i>Note saved</p></div></div>';
+    '<p>' + (S ? '<b>Inside:</b> dhikr' : 'Dhikr') + (murid.shaykh ? ', manzil, tilāwa, nawāfil, Sunnah' : ', tilāwa, nawāfil, munājāt') + '</p><p><i class="dot"></i>Note saved</p></div></div>';
   let m = last;
   for (let shown = 0; shown < heatMonths && m >= first; shown++, m = addMonths(m, -1)) {
     let cells = '<span></span>'.repeat(new Date(m + '-01T12:00:00').getDay()), full = 0;
@@ -1446,7 +1457,7 @@ function renderRemind(note, can) {
   const b = $('#remind');
   b.setAttribute('aria-checked', remindOn);
   b.disabled = !can;
-  $('#remindNote').textContent = note || (murid && murid.shaykh ? 'On the 1st, and whenever a murid submits a report'
+  $('#remindNote').textContent = note || (murid && murid.shaykh ? 'On the 1st and the 10th, and whenever a murid submits a report'
     : "A notification on the 1st if your report isn't submitted");
 }
 // Why this phone can't show one, or '' if it can.
@@ -1614,12 +1625,12 @@ document.addEventListener('visibilitychange', () => {
 $('#demo').hidden = !DEMO;
 buildSalah();
 let built = '';
-const settingsOf = m => JSON.stringify([m.name, m.qada, m.salahFold, m.zikr, m.nawafil]);
+const settingsOf = m => JSON.stringify([m.name, m.qada, m.salahFold, m.zikr, m.nawafil, !!m.shaykh]);
 function setMurid(m) {
   if (built && built !== settingsOf(m)) {
     // The shaykh changed his settings since the page was drawn from the phone's copy: draw it again.
     if (!mem[KEEP]) { location.reload(); return false; }
-    ['name', 'qada', 'salahFold', 'zikr', 'nawafil'].forEach(k => m[k] = murid[k]);   // can't: next time it opens
+    ['name', 'qada', 'salahFold', 'zikr', 'nawafil', 'shaykh'].forEach(k => m[k] = murid[k]);   // can't: next time it opens
   }
   murid = m;
   if (murid.shaykh) $('#hrTitle').textContent = 'Monthly';
@@ -1636,6 +1647,11 @@ function setMurid(m) {
   }
   if (murid.zikr) $('#zikrText').textContent = murid.zikr; else $('#zikrRow').hidden = true;
   buildSubs('Zikr'); buildSubs('Nawafil');
+  if (murid.shaykh) {   // his own tracker: its own items in place of some of the murids'
+    $('#salahCard').hidden = true;
+    ['#tasRow', '#tasList', '[data-key="Munajat"]', '.sunnah'].forEach(s => $(s).remove());
+    document.querySelectorAll('[data-own]').forEach(x => x.hidden = false);
+  }
   return true;
 }
 function fatal(e) {
