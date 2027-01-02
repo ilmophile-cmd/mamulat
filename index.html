@@ -1272,6 +1272,7 @@ function loadHist() {
     $('#hdSum').innerHTML = $('#hmSum').innerHTML = histRows.length ? '' : '<small>None yet</small>';
     renderHeat();
     status('');
+    if (wantReply) showReply();
   }).catch(e => { if (!askPin(e, 'hist')) status(errMsg(e), true); });
 }
 /* Calendar: a square for each day, newest month first. The border closes as the ṣalāh is completed
@@ -1339,7 +1340,7 @@ const REPORT_LABEL = { Consistency: 'Consistency', States: 'States & situations'
 function renderReplies(list) {
   $('#hrSum').innerHTML = '<small>' + (list.length || 'None yet') + '</small>';
   $('#replies').innerHTML = list.map(r =>
-    '<details class="rep"><summary>' +
+    '<details class="rep" data-month="' + esc(r.Month) + '"><summary>' +
       new Date(r.Month + '-15T12:00:00').toLocaleDateString(undefined, { month: 'long', year: 'numeric' }) +
       (/^\d{4}-\d{2}-\d{2}$/.test(r['Replied on']) ? '<small>Replied ' + new Date(r['Replied on'] + 'T12:00:00')
         .toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) + '</small>' : '') + '</summary>' +
@@ -1373,6 +1374,16 @@ $('#replies').addEventListener('click', e => {
   const b = e.target.closest('[data-rep]');
   if (b && reports) { repMonth = addMonths(repMonth, +b.dataset.rep); renderReports(); }
 });
+// Opened from the notice of a reply: that month's reply, open and in view.
+let wantReply = '';
+function showReply() {
+  const r = $('#replies [data-month="' + wantReply + '"]');
+  wantReply = '';
+  if (!r) return;
+  if (!$('#hrCard').classList.contains('qopen')) $('#hrCard .qhead').click();
+  r.open = true;
+  $('#hrCard').scrollIntoView();
+}
 document.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => {
   const card = $('#' + b.dataset.fold), open = !card.classList.contains('qopen');
   card.classList.toggle('qopen', open);
@@ -1447,18 +1458,18 @@ $('#aBack').onclick = () => showAmal(false);
    turned on by itself, because its owner has to allow it. The switch moves at once and is saved
    behind it. REMIND holds this phone's address as the script last had it, for this murid, or
    'waiting' until the script has it. */
-const REMIND = 'mm-remind:' + (DEMO ? 'demo' : TOKEN), PUSH_KEY = 'mm-push-key';
+const REMIND = 'mm-remind:' + (DEMO ? 'demo' : TOKEN), PUSH_KEY = 'mm-push-key', READY = 'mm-ready';
 let pushReg = null, pushSub = null, remindOn = false, remindBusy = false;
 const keyBytes = k => Uint8Array.from(atob(k.replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 // The key is the same for everyone and doesn't change, so it is asked for once.
 const getKey = async () => readKey(PUSH_KEY) || call('getPushKey').then(r => { writeKey(PUSH_KEY, r.key); return r.key; });
-const forgetRemind = () => { delete mem[REMIND]; try { Object.keys(localStorage).forEach(k => { if (k.startsWith('mm-remind:')) localStorage.removeItem(k); }); } catch (e) { /* nothing was kept */ } };
+const forgetRemind = () => { delete mem[REMIND]; delete mem[READY]; try { localStorage.removeItem(READY); Object.keys(localStorage).forEach(k => { if (k.startsWith('mm-remind:')) localStorage.removeItem(k); }); } catch (e) { /* nothing was kept */ } };
 function renderRemind(note, can) {
   const b = $('#remind');
   b.setAttribute('aria-checked', remindOn);
   b.disabled = !can;
   $('#remindNote').textContent = note || (murid && murid.shaykh ? 'On the 1st and the 10th, and whenever a murid submits a report'
-    : "A notification on the 1st if your report isn't submitted");
+    : "On the 1st if your report isn't submitted, and when you get a reply");
 }
 // Why this phone can't show one, or '' if it can.
 function remindBar() {
@@ -1517,6 +1528,7 @@ async function turnOn(got) {
     pushSub = await got;
     await call('saveReminder', pushSub.endpoint, true);
     writeKey(REMIND, pushSub.endpoint);
+    readyForReplies().catch(() => {});
   } catch (e) {
     if (e.offline) return true;
     forgetRemind();
@@ -1546,18 +1558,41 @@ async function keepRemind() {
   if (curTab === 'set' && had === 'waiting') status('Reminder on ✓');
 }
 window.addEventListener('online', () => { if (murid) keepRemind().catch(() => {}); });
-// The shaykh's phone is also told when a murid submits: sw.js asks the script with what is kept here.
-async function markShaykh() {
-  if (DEMO || !murid || !murid.shaykh || !window.caches) return;
+// Tells the script, once for each address, that this phone can show the notice of a reply. An older
+// sw.js would show it as the reminder, so the one running is asked first.
+async function readyForReplies() {
+  const at = readKey(REMIND);
+  if (DEMO || !murid || murid.shaykh || !at || at === 'waiting' || readKey(READY) === at) return;
+  const reg = await navigator.serviceWorker.getRegistration();
+  if (!reg || !reg.active) return;
+  const can = await new Promise(res => {
+    const c = new MessageChannel();
+    c.port1.onmessage = () => res(true);
+    setTimeout(() => res(false), 3000);
+    reg.active.postMessage('replies?', [c.port2]);
+  });
+  if (!can) return;
+  await markPhone();
+  await call('saveReminder', at, true, true);
+  if (readKey(REMIND) === at) writeKey(READY, at);
+}
+// sw.js asks the script what a notification is about, with what is kept here.
+async function markPhone() {
+  if (DEMO || !murid || !window.caches) return;
   const box = await caches.open('shaykh-notices'), at = new URL('shaykh', location.origin + location.pathname.replace(/[^\/]*$/, '')).href;
   const had = await box.match(at).then(r => r && r.json());
-  if (had && had.token === TOKEN && had.api === API_URL) return;
-  await box.put(at, new Response(JSON.stringify({ api: API_URL, token: TOKEN, seen: [] })));
+  if (had && had.token === TOKEN && had.api === API_URL && !had.murid === !!murid.shaykh) return;
+  await box.put(at, new Response(JSON.stringify({ api: API_URL, token: TOKEN, murid: !murid.shaykh, seen: [] })));
 }
 // Opened from the reminder: go to that month's report (after the PIN, if there is one).
 function openReport(m) {
   if (!murid || !/^\d{4}-\d{2}$/.test(m) || m > today().slice(0, 7)) return;
   flush().then(() => { if (pending) return; curMonth = m; openTab('month'); });
+}
+
+function openReply(m) {
+  if (!murid || murid.shaykh || !/^\d{4}-\d{2}$/.test(m)) return;
+  flush().then(() => { if (pending) return; wantReply = m; openTab('hist'); });
 }
 
 /* ---------- optional PIN for Month and History ---------- */
@@ -1634,7 +1669,7 @@ function setMurid(m) {
   }
   murid = m;
   if (murid.shaykh) $('#hrTitle').textContent = 'Monthly';
-  markShaykh().catch(() => {});
+  markPhone().then(readyForReplies).catch(() => {});
   if (built) return true;
   built = settingsOf(m);
   $('#who').textContent = murid.name;
@@ -1663,19 +1698,23 @@ function fatal(e) {
   if (retry) document.querySelector('.fatal').onclick = () => location.reload();
   status('');
 }
-const report = new URLSearchParams(location.search).get('report') || '';
-if (report) history.replaceState(null, '', location.pathname);   // once only, not on every reload
+const report = new URLSearchParams(location.search).get('report') || '', reply = new URLSearchParams(location.search).get('reply') || '';
+if (report || reply) history.replaceState(null, '', location.pathname);   // once only, not on every reload
 const kept = readKey(KEEP);
 if (kept && kept.murid && kept.from) {
-  store = kept; setMurid(kept.murid); loadDay(); quietRefresh(); openReport(report);
+  store = kept; setMurid(kept.murid); loadDay(); quietRefresh(); openReport(report); openReply(reply);
 } else {
   loading = true;
-  refresh().then(() => { if (unsent()) sync(); openReport(report); }).catch(fatal);
+  refresh().then(() => { if (unsent()) sync(); openReport(report); openReply(reply); }).catch(fatal);
 }
 // Lets the page open without internet.
 if ('serviceWorker' in navigator && !DEMO) {
   navigator.serviceWorker.register('sw.js').then(keepRemind).catch(() => {});
-  navigator.serviceWorker.onmessage = e => { if (e.data && e.data.report) openReport(e.data.report); };
+  navigator.serviceWorker.onmessage = e => {
+    if (e.data && e.data.report) openReport(e.data.report);
+    if (e.data && e.data.reply) openReply(e.data.reply);
+  };
+  navigator.serviceWorker.addEventListener('controllerchange', () => readyForReplies().catch(() => {}));
 }
 </script>
 </body>

@@ -36,9 +36,9 @@ async function page(e) {
   return Promise.race([net.catch(() => kept), new Promise(res => setTimeout(() => res(kept), 4000))]);
 }
 
-/* The monthly reminder. The script sends an empty message on the 1st to those who haven't
-   submitted; the words are here. */
-self.addEventListener('push', e => e.waitUntil(shaykhs().then(box => box ? notices(box) : reminder())));
+/* The monthly reminder, on the 1st, to those who haven't submitted. The script's messages are empty;
+   the words are here. */
+self.addEventListener('push', e => e.waitUntil(whose().then(box => box ? notices(box) : reminder())));
 function show(title, tag, data, silent) {
   return self.registration.showNotification(title, { icon: 'icon-192.png', tag, data, silent: !!silent });
 }
@@ -48,10 +48,10 @@ function reminder(silent) {
     { month: d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') }, silent);
 }
 
-/* The shaykh's own phone is also told when a murid submits. The page marks that phone by keeping
-   here the link to ask with; the script then says what there is to show. */
+/* A murid is also told when he is replied to, and the shaykh when a murid submits. The page keeps
+   here the link to ask with (box.murid: a murid's); the script then says what there is to show. */
 const BOX = 'shaykh-notices', WHO = PAGE + 'shaykh';
-const shaykhs = () => caches.open(BOX).then(c => c.match(WHO)).then(r => r && r.json()).catch(() => null);
+const whose = () => caches.open(BOX).then(c => c.match(WHO)).then(r => r && r.json()).catch(() => null);
 async function notices(box) {
   let list;
   const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 20000);
@@ -61,9 +61,11 @@ async function notices(box) {
       body: JSON.stringify({ fn: 'getNotices', token: box.token, args: [] }) })).json();
     if (r.ok) list = r.result;
   } catch (e) { /* no answer */ } finally { clearTimeout(timer); }
-  // The names come with the next one.
-  if (!list || !list.length) return show('Monthly report submitted', 'submitted', {});
-  const one = (n, silent) => n.reminder ? reminder(silent) : show(n.text, 'submitted-' + n.id, {}, silent);
+  // No answer. On the shaykh's phone the names come with the next one.
+  if (!list || !list.length) return !box.murid ? show('Monthly report submitted', 'submitted', {})
+    : new Date().getDate() === 1 ? reminder() : show('Open Your Tracker', 'tracker', {});
+  const one = (n, silent) => n.reminder ? reminder(silent)
+    : n.reply ? show('Reply to Your Monthly Report', 'reply-' + n.reply, { reply: n.reply }, silent) : show(n.text, 'submitted-' + n.id, {}, silent);
   const seen = box.seen || [], fresh = list.filter(n => !seen.includes(n.id));
   // Two arrived together and the first showed both: a phone must still show something, so the last again.
   if (!fresh.length) return one(list[list.length - 1], true);
@@ -71,14 +73,16 @@ async function notices(box) {
   const c = await caches.open(BOX);
   await c.put(WHO, new Response(JSON.stringify({ ...box, seen: list.map(n => n.id) })));
 }
-// A tap on the reminder opens that month's report; on a submission, the tracker.
+// The page asks whether this version, which knows reply notices, is the one running.
+self.addEventListener('message', e => { if (e.data === 'replies?' && e.ports[0]) e.ports[0].postMessage(true); });
+// A tap on the reminder opens that month's report; on a reply, the reply; on a submission, the tracker.
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  const month = e.notification.data && e.notification.data.month || '';
+  const d = e.notification.data || {}, go = d.month ? { report: d.month } : d.reply ? { reply: d.reply } : null;
   e.waitUntil(self.clients.matchAll({ type: 'window' }).then(async list => {
     const open = list.find(c => c.url.startsWith(PAGE) && !c.url.includes('demo'));
-    if (!open) return self.clients.openWindow(PAGE + (month ? '?report=' + month : ''));
-    if (month) open.postMessage({ report: month });
+    if (!open) return self.clients.openWindow(PAGE + (go ? '?' + new URLSearchParams(go) : ''));
+    if (go) open.postMessage(go);
     return open.focus();
   }));
 });
