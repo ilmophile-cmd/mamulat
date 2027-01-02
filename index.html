@@ -202,6 +202,17 @@ const LOOK = (() => {
   .hpick b { color: var(--navy); }
   .hpick button, .hmore { border: 0; background: none; font: inherit; color: var(--navy-2); text-decoration: underline; cursor: pointer; padding: 6px 0; }
   .hmore { display: block; margin: 12px auto 0; padding: 8px 14px; }
+  /* the shaykh's checklist of monthly reports */
+  .got { padding: 0 14px 12px; font-size: 14px; }
+  .got p { margin: 12px 0 6px; }
+  .got p b { color: var(--navy); }
+  .got h3 { font-size: 12.5px; color: var(--muted); font-weight: 600; margin: 14px 0 2px; }
+  .got ul { list-style: none; margin: 0; padding: 0; }
+  .got li { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+  .got li + li { border-top: 1px solid var(--line); }
+  .got li span:nth-child(2) { flex: 1; }
+  .got li small { color: var(--muted); font-size: 12.5px; }
+  .got .box { width: 22px; height: 22px; border-radius: 6px; font-size: 13px; }
   .rep { border-top: 1px solid var(--line); }
   .rep:first-child { border-top: 0; }
   .rep summary { padding: 12px 14px; font-weight: 600; color: var(--navy); cursor: pointer; }
@@ -429,7 +440,7 @@ const LOOK = (() => {
     </div>
     <div class="card" id="hrCard">
       <button class="qhead" data-fold="hrCard" aria-expanded="false">
-        <span class="t">Replies</span><span class="left" id="hrSum"></span><span class="chev">▼</span>
+        <span class="t" id="hrTitle">Replies</span><span class="left" id="hrSum"></span><span class="chev">▼</span>
       </button>
       <div class="qbody" id="replies" hidden></div>
     </div>
@@ -1242,8 +1253,9 @@ $('#hPrev').onclick = () => shiftHist(-1);
 $('#hNext').onclick = () => shiftHist(1);
 function loadHist() {
   status('Loading…');
-  sync().then(() => Promise.all([call('getHistory', pin), call('getReplies', pin)])).then(([rows, replies]) => {
-    renderReplies(replies || []);
+  const mine = murid.shaykh;
+  sync().then(() => Promise.all([call('getHistory', pin), call(mine ? 'getReports' : 'getReplies', pin)])).then(([rows, replies]) => {
+    if (mine) { reports = replies; renderReports(); } else renderReplies(replies || []);
     histCut = (rows || []).length >= HIST_MAX;
     histRows = onePerDay(rows || []); setHistRange();
     $('#hdSum').innerHTML = $('#hmSum').innerHTML = histRows.length ? '' : '<small>None yet</small>';
@@ -1325,6 +1337,31 @@ function renderReplies(list) {
         '<div class="sec"><b>' + esc(REPORT_LABEL[k]) + '</b><div>' + esc(r[k]) + '</div></div>').join('') +
     '</details>').join('') || '<div class="empty">No replies yet.</div>';
 }
+/* On the shaykh's phone this place shows who has sent the monthly report, since no one replies to him.
+   Reports come in at the end of the month or the start of the next, so until the 25th it opens on
+   the month before. */
+let reports = null, repMonth = '';
+function renderReports() {
+  const now = today(), last = now.slice(0, 7), first = reports.from;
+  if (!repMonth) repMonth = +now.slice(8) >= 25 ? last : addMonths(last, -1);
+  if (repMonth < first) repMonth = first;
+  const got = reports.got[repMonth] || {}, all = reports.names;
+  const inn = all.filter(n => got[n]).sort((a, b) => got[a] < got[b] ? -1 : got[a] > got[b] ? 1 : 0), out = all.filter(n => !got[n]);
+  const row = (n, on) => '<li><span class="box' + (on ? ' on' : '') + '" aria-hidden="true"></span><span>' + esc(n) + '</span>' +
+    (on ? '<small>' + esc(longDate(on, { day: 'numeric', month: 'short' })) + '</small>' : '') + '</li>';
+  const list = (t, names) => names.length ? '<h3>' + t + '</h3><ul>' + names.map(n => row(n, got[n])).join('') + '</ul>' : '';
+  $('#hrSum').innerHTML = '<small>' + inn.length + ' of ' + all.length + '</small>';
+  $('#replies').innerHTML = '<div class="datebar mbar"><button data-rep="-1" aria-label="Previous month"' + (repMonth <= first ? ' disabled' : '') + '>‹</button>' +
+    '<div class="d">' + esc(longDate(repMonth + '-15', { month: 'long', year: 'numeric' })) + '</div>' +
+    '<button data-rep="1" aria-label="Next month"' + (repMonth >= last ? ' disabled' : '') + '>›</button></div>' +
+    '<div class="got"><p><b>' + inn.length + ' of ' + all.length + '</b> reports received</p>' +
+    '<div class="m" aria-hidden="true"><i style="width:' + (all.length ? 100 * inn.length / all.length : 0) + '%"></i></div>' +
+    list('Not yet sent', out) + list('Received', inn) + '</div>';
+}
+$('#replies').addEventListener('click', e => {
+  const b = e.target.closest('[data-rep]');
+  if (b && reports) { repMonth = addMonths(repMonth, +b.dataset.rep); renderReports(); }
+});
 document.querySelectorAll('[data-fold]').forEach(b => b.onclick = () => {
   const card = $('#' + b.dataset.fold), open = !card.classList.contains('qopen');
   card.classList.toggle('qopen', open);
@@ -1523,7 +1560,7 @@ function lock(t) {
   pin = ''; month = {}; months = {}; monthAt = {}; monthAsked = {};
   document.querySelectorAll('[data-mkey]').forEach(x => x.value = '');
   $('#replies').innerHTML = $('#bars').innerHTML = $('#heat').innerHTML = '';
-  heatPick = ''; heatMonths = HEAT_STEP;
+  heatPick = ''; heatMonths = HEAT_STEP; reports = null;
   histRows = []; $('#hBars').hidden = true;
   if (t === 'month' || t === 'hist') openTab(t);
 }
@@ -1585,6 +1622,7 @@ function setMurid(m) {
     ['name', 'qada', 'salahFold', 'zikr', 'nawafil'].forEach(k => m[k] = murid[k]);   // can't: next time it opens
   }
   murid = m;
+  if (murid.shaykh) $('#hrTitle').textContent = 'Monthly';
   markShaykh().catch(() => {});
   if (built) return true;
   built = settingsOf(m);
